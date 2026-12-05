@@ -1,5 +1,137 @@
 # Budget app, release notes
 
+## v3.6.0-beta, bank sync, guided setup, tips, school aid, zero-based budgets
+
+Ships with budget-plaid-worker v0.3.0. The two go out together: v3.6.0 needs
+the new Worker, and the new Worker no longer accepts the old API key.
+
+### Accounts and security
+
+The app now asks for your email address at sign-in (one new consent screen for
+everyone). Settings shows which Google account you are signed in with. There is
+no API key in the page anymore. Every bank sync call sends your Google sign-in,
+and the Worker checks it with Google and against its allow list. Each person's
+banks, queue, and settings are filed under their own Google ID, so nobody sees
+anyone else's bank data.
+
+### Bank sync is live
+
+Settings > Bank sync replaces the "Coming soon" card:
+
+- **Connecting a bank.** Connect with Plaid, then match each bank account to an
+  app account, create a new one, or ignore it. You can set the app balance from
+  the bank's current balance while you are there, or later with "Use bank
+  balance". Live balances cost a Plaid call each, so they only happen when you ask.
+- **Bringing transactions in.** Sync now, plus the nightly 3 AM sync. Choose to
+  review each transaction or add them automatically. Auto mode applies them when
+  you open the app, since the Worker can't write to your Sheet overnight.
+- **Review queue.** Approve, reject, change the category, or change the account,
+  one at a time or in bulk. The count shows on the Settings tab.
+- **Money in and money out.** Negative Plaid amounts (refunds, payroll, interest)
+  post as deposits.
+- **Transfers and round-ups.**
+  - Transfers between two of your own linked accounts become one transfer line
+    instead of an expense plus a deposit.
+  - Chime round-ups are grouped into one transfer per day.
+- **Duplicates and bills.**
+  - A bank transaction that matches something you typed in by hand (same account,
+    same amount, within 3 days) is flagged as a possible duplicate instead of
+    being added.
+  - A bank charge that looks like one of your recurring bills (similar name,
+    amount within 10%) marks that bill paid for the month.
+- **Categories.** Plaid's categories map to yours (fast food and restaurants to
+  Dining Out, groceries to Groceries, gas to Gas, and so on). Change a category
+  in the queue and the app remembers that merchant from then on.
+- **Bank status and slots.**
+  - Each bank shows its last sync and any error. If the bank needs you to log in
+    again, Reconnect fixes it without using a new connection.
+  - "Bank connections used: X of 10" is always visible. Connecting a bank asks
+    first every time, with a stronger warning when fewer than 3 are left.
+  - Removing a bank asks first and says plainly that the slot is not refunded.
+- **Signed in but not on the allow list?** Everything else still works with your
+  Sheet. Bank sync just says it is not enabled for your account.
+
+### Guided setup
+
+The two-step setup modal is gone. New users get an 11-step wizard:
+
+1. Welcome
+2. Income
+3. Tips
+4. School
+5. Bank accounts
+6. Bills
+7. Debts
+8. Everyday spending
+9. Savings
+10. Budget style
+11. Your plan
+
+It has a progress bar, Back and Skip on every step, and a one-line reason for
+each step. Progress is saved to the Meta tab, so "Finish later" picks up where
+you left off at your next sign-in. The last step adds everything up and says
+plainly whether you are short or have money left to assign. Settings > Run setup
+again reopens it.
+
+### Tips tab
+
+Turned on by "I earn tips" (setup or Settings).
+
+- **Logging shifts.** Log date, shift, hours, cash, card, tip-out (dollars or
+  percent of sales), and sales. Card tips are tracked only, since they arrive on
+  the paycheck.
+- **Cash on hand.** Cash tips minus cash deposited. Deposit cash logs a Register
+  deposit and raises that account's balance. Cash on hand counts as available
+  money on the Budget screen unless you switch that off in Settings.
+- **Totals and stats.**
+  - Running totals for this week, this month, year to date, and all time.
+  - Stats for net tips, effective hourly rate, average per shift, best day, and
+    best shift.
+
+### School aid
+
+Register deposits now have a Source: Paycheck, Grant, Loan, or Other. A grant or
+loan can be spread across the semester (4 months by default). The full amount
+goes into the account, but only one share a month counts as income. A grant or
+loan deposit also checks off the closest expected payout from setup or
+Settings > School.
+
+### Zero-based budgeting
+
+New per-person budget style. "Left to assign" is this month's income (deposits,
+released school aid, and cash tips if counted) minus what you've assigned to
+categories and goals. Category cards show Assigned, Spent, and Remaining. A new
+month starts with last month's assignments. Plan vs. actual stays exactly as it
+was and is still the default for existing users.
+
+### Savings goals
+
+Goals (name, target, monthly amount) show on the Budget screen in both styles,
+with "Add money" to record what you've put away.
+
+### Sheet changes
+
+- **New tabs:** Tips, CashDeposits, Payouts, Allotments, Goals, BudgetMonths,
+  MerchantRules, and PlaidMap. They are created automatically on next sign-in.
+- **Register:** gains a Source column at the end. Nothing existing moved.
+
+### Quieter fixes
+
+- Sheet writes now go out one at a time in order. Before, two quick writes could
+  land in the Sheet out of order, and a later edit or delete could hit the wrong row.
+- Default categories are written to the Sheet in a single call.
+
+### Known gaps
+
+- If a transfer's other half is at a bank that isn't linked, it stays an expense
+  or deposit. In auto mode, an unmatched transfer waits 3 days for its other half
+  before it's added.
+- Round-ups with only one side linked adjust only that account.
+- Deposits that come in through bank sync are recorded with Source "Bank sync".
+  To spread a grant across the semester, log it by hand. The bank copy will then
+  show up as a possible duplicate, and you can reject it.
+- Renaming a category in setup updates recurring bills but not past Register entries.
+
 ## v3.5.0-beta, category colors are now real and user-picked
 
 Category colors used to be purely positional, whatever color lined up with a

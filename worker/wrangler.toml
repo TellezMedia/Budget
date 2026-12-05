@@ -1,0 +1,20 @@
+# Optional: deploy from the command line with `wrangler deploy` from this folder.
+# Pasting index.js into the Cloudflare dashboard editor works just as well.
+
+name = "budget-plaid-worker"
+main = "index.js"
+compatibility_date = "2024-11-01"
+
+# Keep variables set in the dashboard (PLAID_ENV, ALLOWED_USERS). Without this,
+# a CLI deploy would wipe any variable that is not listed in this file.
+# Secrets (PLAID_CLIENT_ID, PLAID_SECRET) are never touched by a deploy.
+keep_vars = true
+
+[[kv_namespaces]]
+binding = "PLAID_ITEMS"
+# Cloudflare > Storage & Databases > KV > the namespace bound to this Worker > copy its ID
+id = "REPLACE_WITH_PLAID_ITEMS_NAMESPACE_ID"
+
+[triggers]
+# 08:00 UTC = 3 AM Indiana (Eastern) time
+crons = ["0 8 * * *"]

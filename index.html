@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Budget</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
@@ -167,13 +168,45 @@ select option { background: var(--surface2); }
 .color-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .stub-tag { background: var(--surface2); color: var(--muted); font-size: 10px; padding: 3px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.08em; }
 
+/* v3.6 additions */
+.wiz-modal-card { max-width: 560px; }
+.wiz-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.wiz-step-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+.wiz-progress { height: 4px; background: var(--surface2); border-radius: 4px; overflow: hidden; margin-bottom: 22px; }
+.wiz-progress-fill { height: 100%; background: var(--accent); transition: width 0.2s; }
+.wiz-nav { display: flex; gap: 8px; margin-top: 22px; }
+.wiz-note { font-size: 12px; color: var(--warn); margin: -12px 0 18px; line-height: 1.5; }
+.wiz-list { margin: 6px 0 16px; }
+.choice-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.choice-btn { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 20px; padding: 8px 14px; font-size: 13px; cursor: pointer; font-family: var(--sans); }
+.choice-btn:hover { border-color: var(--accent); }
+.choice-btn.selected { border-color: var(--accent); color: var(--accent); background: rgba(79,142,247,0.12); }
+.choice-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 16px; cursor: pointer; margin-bottom: 10px; }
+.choice-card.selected { border-color: var(--accent); background: rgba(79,142,247,0.08); }
+.count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 600; margin-left: 6px; vertical-align: middle; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.toggle-row:first-child { padding-top: 0; }
+.toggle-row:last-child { border-bottom: none; padding-bottom: 0; }
+.toggle-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+.inline-input { width: 96px; padding: 6px 8px; font-size: 12px; }
+.mini-select { width: auto; padding: 6px 8px; font-size: 12px; }
+.bank-item { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 16px; }
+.bank-acct-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; padding: 6px 0; }
+.status-ok { color: var(--accent2); }
+.status-err { color: var(--danger); }
+.plan-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 13px; }
+.plan-table td { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.plan-table td:last-child { text-align: right; font-family: var(--mono); }
+.plan-table tr.total td { font-weight: 600; border-bottom: none; }
+
 @media (max-width: 600px) {
   main { padding: 20px 16px; }
   header { padding: 0 16px; }
   nav { padding: 0 12px; }
   .nav-tab { padding: 12px 14px; font-size: 13px; }
   .form-grid { grid-template-columns: 1fr; }
-  #category-card-grid { grid-template-columns: repeat(2, 1fr) !important; }
+  #category-card-grid, #zb-category-grid { grid-template-columns: repeat(2, 1fr) !important; }
 }
 </style>
 </head>
@@ -190,46 +223,49 @@ select option { background: var(--surface2); }
   </div>
 </div>
 
-<!-- SETUP MODAL -->
-<div class="modal-overlay" id="setup-modal">
+<!-- SETUP WIZARD -->
+<div class="modal-overlay" id="wizard-modal">
+  <div class="modal-card wiz-modal-card">
+    <div class="wiz-top">
+      <div class="wiz-step-label" id="wiz-step-label">Step 1 of 11</div>
+      <button class="chip-btn" onclick="closeWizard()">Finish later</button>
+    </div>
+    <div class="wiz-progress"><div class="wiz-progress-fill" id="wiz-progress-fill" style="width:9%;"></div></div>
+    <div id="wiz-body"></div>
+    <div class="wiz-nav">
+      <button class="btn btn-secondary" id="wiz-back" onclick="wizBack()">Back</button>
+      <button class="btn btn-secondary" id="wiz-skip" onclick="wizSkip()">Skip</button>
+      <button class="btn btn-primary" id="wiz-next" style="margin-left:auto;" onclick="wizNext()">Next</button>
+    </div>
+  </div>
+</div>
+
+<!-- PLAID ACCOUNT MAPPING -->
+<div class="modal-overlay" id="plaid-map-modal">
+  <div class="modal-card wiz-modal-card">
+    <div class="modal-title">Match your bank accounts</div>
+    <div class="modal-sub" id="plaid-map-sub">Tell the app which of your accounts each bank account belongs to.</div>
+    <div id="plaid-map-list"></div>
+    <button class="btn btn-primary" style="width:100%;margin:8px 0 10px;" onclick="savePlaidMapping()">Save</button>
+    <button class="btn btn-secondary" style="width:100%;" onclick="closePlaidMap()">Cancel</button>
+  </div>
+</div>
+
+<!-- DEPOSIT CASH TIPS -->
+<div class="modal-overlay" id="cash-modal">
   <div class="modal-card">
-    <div class="step-dots">
-      <div class="step-dot active" id="step-dot-1"></div>
-      <div class="step-dot" id="step-dot-2"></div>
+    <div class="modal-title">Deposit cash</div>
+    <div class="modal-sub">Moves cash tips from your pocket into an account. Logs a Register deposit and raises that account's balance.</div>
+    <div class="form-group" style="margin-bottom:14px;">
+      <label>Amount</label>
+      <input type="number" id="cash-amount" placeholder="0.00" step="0.01" />
     </div>
-
-    <div id="setup-step-1">
-      <div class="modal-title">Add your accounts</div>
-      <div class="modal-sub">Add each bank account you want to track. You can change these anytime in Settings.</div>
-      <div class="form-group" style="margin-bottom:10px;">
-        <label>Account name</label>
-        <input type="text" id="setup-acc-name" placeholder="PNC checking, Chime savings..." />
-      </div>
-      <div class="form-group" style="margin-bottom:10px;">
-        <label>Starting balance</label>
-        <input type="number" id="setup-acc-balance" placeholder="0.00" step="0.01" />
-      </div>
-      <div class="form-group" style="margin-bottom:16px;">
-        <label>Color</label>
-        <div class="color-row" id="setup-color-row"></div>
-      </div>
-      <button class="btn btn-secondary" style="width:100%;margin-bottom:16px;" onclick="addSetupAccount()">Add account</button>
-      <div id="setup-account-list"></div>
-      <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="setupGoToStep2()">Continue</button>
+    <div class="form-group" style="margin-bottom:20px;">
+      <label>Account</label>
+      <select id="cash-account"></select>
     </div>
-
-    <div id="setup-step-2" style="display:none;">
-      <div class="modal-title">Connect bank sync</div>
-      <div class="modal-sub">Plaid lets transactions sync automatically instead of entering them by hand. This is coming in the next phase, you can skip it for now and add it later from Settings.</div>
-      <div class="form-card" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;">
-        <div>
-          <div style="font-weight:500;margin-bottom:4px;">Connect with Plaid</div>
-          <span class="stub-tag">Coming soon</span>
-        </div>
-        <button class="btn btn-secondary" disabled>Connect</button>
-      </div>
-      <button class="btn btn-primary" style="width:100%;" onclick="finishSetup()">Go to my budget</button>
-    </div>
+    <button class="btn btn-primary" style="width:100%;margin-bottom:10px;" onclick="submitCashDeposit()">Deposit</button>
+    <button class="btn btn-secondary" style="width:100%;" onclick="closeCashModal()">Cancel</button>
   </div>
 </div>
 
@@ -280,7 +316,7 @@ select option { background: var(--surface2); }
 <!-- APP -->
 <div id="app">
   <header>
-    <div class="header-brand">Budget <span style="font-size:11px;font-weight:400;color:var(--muted);vertical-align:middle;">v3.5.0-beta</span></div>
+    <div class="header-brand">Budget <span style="font-size:11px;font-weight:400;color:var(--muted);vertical-align:middle;">v3.6.0-beta</span></div>
     <div style="display:flex;align-items:center;margin-left:auto;">
       <button class="theme-toggle" onclick="toggleTheme()" id="theme-btn">&#9790; Dark</button>
       <div class="header-user" onclick="toggleUserMenu()">
@@ -299,7 +335,8 @@ select option { background: var(--surface2); }
     <div class="nav-tab active" data-screen="budget" onclick="showScreen('budget')">Budget</div>
     <div class="nav-tab" data-screen="recurring" onclick="showScreen('recurring')">Bill Tracking</div>
     <div class="nav-tab" data-screen="register" onclick="showScreen('register')">Register</div>
-    <div class="nav-tab" data-screen="settings" onclick="showScreen('settings')">Settings</div>
+    <div class="nav-tab" data-screen="tips" id="nav-tips" style="display:none;" onclick="showScreen('tips')">Tips</div>
+    <div class="nav-tab" data-screen="settings" onclick="showScreen('settings')">Settings<span class="count-badge" id="settings-nav-badge" style="display:none;"></span></div>
   </nav>
 
   <main>
@@ -309,10 +346,12 @@ select option { background: var(--surface2); }
       <div class="account-chips" id="budget-account-chips"></div>
       <div style="font-size:12px;color:var(--muted);margin:-14px 0 20px;" id="budget-total-balance"></div>
 
+      <div id="plan-budget-block">
       <div class="cards-row">
         <div class="card">
           <div class="card-label">Income this month</div>
           <div class="card-value green" id="budget-income">$0.00</div>
+          <div class="card-sub" id="budget-income-sub"></div>
         </div>
         <div class="card">
           <div class="card-label">Recurring charges</div>
@@ -329,6 +368,48 @@ select option { background: var(--surface2); }
         <button class="btn btn-secondary btn-sm" onclick="openCategoryModal()">Add category</button>
       </div>
       <div id="category-card-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:28px;"></div>
+      </div>
+
+      <div id="zero-budget-block" style="display:none;">
+        <div class="cards-row">
+          <div class="card">
+            <div class="card-label">Income this month</div>
+            <div class="card-value green" id="zb-income">$0.00</div>
+            <div class="card-sub" id="zb-income-sub"></div>
+          </div>
+          <div class="card">
+            <div class="card-label">Assigned</div>
+            <div class="card-value" id="zb-assigned">$0.00</div>
+            <div class="card-sub">To categories and goals this month</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Left to assign</div>
+            <div class="card-value" id="zb-left">$0.00</div>
+            <div class="card-sub" id="zb-left-sub"></div>
+          </div>
+        </div>
+        <div class="section-header-row">
+          <div class="section-title" style="margin-bottom:0;">Categories this month</div>
+          <button class="btn btn-secondary btn-sm" onclick="openCategoryModal()">Add category</button>
+        </div>
+        <div id="zb-category-grid" class="zb-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:28px;"></div>
+      </div>
+
+      <div class="section-header-row">
+        <div class="section-title" style="margin-bottom:0;">Savings goals</div>
+        <button class="btn btn-secondary btn-sm" onclick="toggleGoalForm()">Add goal</button>
+      </div>
+      <div class="form-card" id="goal-form" style="display:none;">
+        <div class="form-grid">
+          <div class="form-group"><label>Goal name</label><input type="text" id="goal-name" placeholder="Emergency fund, car..." /></div>
+          <div class="form-group"><label>Target amount</label><input type="number" id="goal-target" placeholder="0.00" step="0.01" /></div>
+          <div class="form-group"><label>Monthly amount</label><input type="number" id="goal-monthly" placeholder="0.00" step="0.01" /></div>
+        </div>
+        <button class="btn btn-primary" onclick="saveGoalFromForm()">Save goal</button>
+      </div>
+      <div class="upcoming-list">
+        <div id="goals-list-body"><div class="empty-state">No savings goals yet.</div></div>
+      </div>
 
       <div class="section-title">Upcoming charges</div>
       <div class="upcoming-list">
@@ -485,6 +566,23 @@ select option { background: var(--surface2); }
             <label>Category</label>
             <select id="txn-category"><option value="">Uncategorized</option></select>
           </div>
+          <div class="form-group" id="txn-source-group" style="display:none;">
+            <label>Source</label>
+            <select id="txn-source" onchange="onTxnSourceChange()">
+              <option value="Paycheck">Paycheck</option>
+              <option value="Grant">Grant disbursement</option>
+              <option value="Loan">Loan disbursement</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group" id="txn-spread-group" style="display:none;">
+            <label>Spread across semester?</label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="checkbox" id="txn-spread" />
+              <input type="number" id="txn-spread-months" value="4" min="1" max="12" style="width:70px;" />
+              <span style="font-size:12px;color:var(--muted);">months</span>
+            </div>
+          </div>
         </div>
         <button class="btn btn-primary" onclick="addTransaction()">Add transaction</button>
       </div>
@@ -496,6 +594,79 @@ select option { background: var(--surface2); }
             <tr><th>Date</th><th>Description</th><th>Type</th><th>Account</th><th>Category</th><th>Amount</th><th></th></tr>
           </thead>
           <tbody id="register-tbody"><tr><td colspan="7"><div class="empty-state">No transactions yet.</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TIPS -->
+    <div id="screen-tips" class="screen">
+      <div class="section-title">Running totals</div>
+      <div class="cards-row" id="tips-totals"></div>
+
+      <div class="cards-row">
+        <div class="card">
+          <div class="card-label">Cash on hand</div>
+          <div class="card-value" id="tips-cash-on-hand">$0.00</div>
+          <div class="card-sub" id="tips-cash-sub">Cash tips minus cash you've deposited</div>
+          <button class="btn btn-secondary btn-sm" style="margin-top:12px;" onclick="openCashModal()">Deposit cash</button>
+        </div>
+      </div>
+
+      <div class="section-title">Stats</div>
+      <div class="cards-row" id="tips-stats"></div>
+
+      <div class="form-card">
+        <div class="form-title" id="tip-form-title">Log a shift</div>
+        <div class="form-grid">
+          <div class="form-group"><label>Date</label><input type="date" id="tip-date" /></div>
+          <div class="form-group">
+            <label>Shift</label>
+            <select id="tip-shift"><option>Lunch</option><option>Dinner</option><option>Double</option><option>Other</option></select>
+          </div>
+          <div class="form-group"><label>Hours</label><input type="number" id="tip-hours" placeholder="0" step="0.25" /></div>
+          <div class="form-group"><label>Cash tips</label><input type="number" id="tip-cash" placeholder="0.00" step="0.01" /></div>
+          <div class="form-group"><label>Card tips</label><input type="number" id="tip-card" placeholder="0.00" step="0.01" /></div>
+          <div class="form-group">
+            <label>Tip-out</label>
+            <div style="display:flex;gap:6px;">
+              <input type="number" id="tip-tipout" placeholder="0" step="0.01" />
+              <select id="tip-tipout-type" style="width:90px;"><option value="$">$</option><option value="%">% sales</option></select>
+            </div>
+          </div>
+          <div class="form-group"><label>Sales (optional)</label><input type="number" id="tip-sales" placeholder="0.00" step="0.01" /></div>
+          <div class="form-group"><label>Employer</label><input type="text" id="tip-employer" placeholder="Restaurant name" /></div>
+          <div class="form-group"><label>Notes</label><input type="text" id="tip-notes" placeholder="Optional" /></div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin:-8px 0 16px;">Card tips are tracked only. They come on your paycheck, so they never change a balance here.</div>
+        <button class="btn btn-primary" onclick="saveShift()">Save shift</button>
+        <button class="btn btn-secondary" id="tip-cancel-btn" onclick="cancelEditShift()" style="display:none;">Cancel edit</button>
+      </div>
+
+      <div class="section-title">Shifts</div>
+      <div class="data-table">
+        <table>
+          <thead><tr><th>Date</th><th>Shift</th><th>Hours</th><th>Cash</th><th>Card</th><th>Tip-out</th><th>Net</th><th>Employer</th><th></th></tr></thead>
+          <tbody id="tips-tbody"><tr><td colspan="9"><div class="empty-state">No shifts logged yet.</div></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- BANK REVIEW QUEUE -->
+    <div id="screen-queue" class="screen">
+      <div class="section-header-row">
+        <div class="section-title" style="margin-bottom:0;">Review bank transactions</div>
+        <button class="btn btn-secondary btn-sm" onclick="showScreen('settings')">Back to Settings</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.6;">Approve adds a transaction to your Register and updates the balance. Reject drops it for good. Changing a category also teaches the app that merchant for next time.</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
+        <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:12px;cursor:pointer;"><input type="checkbox" id="queue-select-all" onchange="queueSelectAll(this.checked)" /> Select all</label>
+        <button class="btn btn-primary btn-sm" onclick="bulkQueue(true)">Approve selected</button>
+        <button class="btn btn-danger btn-sm" onclick="bulkQueue(false)">Reject selected</button>
+      </div>
+      <div class="data-table">
+        <table>
+          <thead><tr><th></th><th>Date</th><th>Description</th><th>Amount</th><th>Account</th><th>Category</th><th></th></tr></thead>
+          <tbody id="queue-tbody"><tr><td colspan="7"><div class="empty-state">Nothing waiting for review.</div></td></tr></tbody>
         </table>
       </div>
     </div>
@@ -569,14 +740,67 @@ select option { background: var(--surface2); }
       </div>
 
       <div class="section-title">Bank sync</div>
-      <div class="form-card" style="display:flex;align-items:center;justify-content:space-between;">
-        <div>
-          <div style="font-weight:500;margin-bottom:4px;">Plaid</div>
-          <div style="font-size:12px;color:var(--muted);">Automatic transaction sync for connected accounts.</div>
+      <div class="form-card" id="bank-sync-body"></div>
+
+      <div class="section-title">Preferences</div>
+      <div class="form-card">
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:500;">Budget style</div>
+            <div class="toggle-sub">Plan vs. actual compares spending to plans. Zero-based gives every dollar of this month's income a job.</div>
+          </div>
+          <select id="pref-style" class="mini-select" onchange="setBudgetStyle(this.value)">
+            <option value="plan">Plan vs. actual</option>
+            <option value="zero">Zero-based</option>
+          </select>
         </div>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <span class="stub-tag">Coming soon</span>
-          <button class="btn btn-secondary" disabled>Connect</button>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:500;">I earn tips</div>
+            <div class="toggle-sub">Turns on the Tips tab.</div>
+          </div>
+          <input type="checkbox" id="pref-tips" onchange="setEarnsTips(this.checked)" />
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:500;">Count cash on hand as available money</div>
+            <div class="toggle-sub">Adds undeposited cash tips to your balances on the Budget screen.</div>
+          </div>
+          <input type="checkbox" id="pref-cash" onchange="setCountCash(this.checked)" />
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:500;">Guided setup</div>
+            <div class="toggle-sub">Walk through income, bills, debts, spending, and savings again.</div>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="openWizard(1)">Run setup again</button>
+        </div>
+      </div>
+
+      <div class="section-title">School</div>
+      <div class="form-card">
+        <div class="form-grid" style="margin-bottom:12px;">
+          <div class="form-group">
+            <label>School name</label>
+            <input type="text" id="pref-school" placeholder="Where you go to school" />
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="saveSchoolName()">Save school</button>
+        <div class="form-title" style="margin:24px 0 12px;font-size:13px;">Expected grant and loan payouts</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Type</label>
+            <select id="payout-type"><option>Grant</option><option>Loan</option></select>
+          </div>
+          <div class="form-group"><label>Amount</label><input type="number" id="payout-amount" placeholder="0.00" step="0.01" /></div>
+          <div class="form-group"><label>Approximate date</label><input type="date" id="payout-date" /></div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="addPayoutFromSettings()">Add payout</button>
+        <div class="data-table" style="margin:16px 0 0;">
+          <table>
+            <thead><tr><th>Type</th><th>Amount</th><th>Expected</th><th>Status</th><th></th></tr></thead>
+            <tbody id="payouts-tbody"><tr><td colspan="5"><div class="empty-state">No expected payouts.</div></td></tr></tbody>
+          </table>
         </div>
       </div>
 
@@ -584,9 +808,17 @@ select option { background: var(--surface2); }
       <div class="form-card" style="display:flex;align-items:center;justify-content:space-between;">
         <div>
           <div style="font-weight:500;margin-bottom:4px;" id="settings-account-mode">Sample data mode</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:4px;" id="settings-account-email"></div>
           <div style="font-size:12px;color:var(--muted);" id="settings-account-sub">Not connected to a Google Sheet yet. Sign in with Google to sync your real data.</div>
         </div>
         <button class="btn btn-secondary" onclick="signOut()">Sign out</button>
+      </div>
+
+      <div id="admin-activity-block" style="display:none;">
+        <div class="section-title">Activity</div>
+        <div class="upcoming-list">
+          <div id="admin-activity-body"><div class="empty-state">Loading...</div></div>
+        </div>
       </div>
     </div>
 
@@ -607,7 +839,8 @@ const PIE_COLORS = ['#4f8ef7','#38d9a9','#f7a84f','#f76f6f','#a78bfa','#34d399',
    data model instead.
    ============================================================ */
 const CLIENT_ID = '803010094338-5deiv8s131d8m5qjr12pqt6kcod01msp.apps.googleusercontent.com';
-const SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile';
+const SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
+const WORKER_URL = 'https://budget-plaid-worker.tcghunters.workers.dev';
 const SHEET_TITLE = 'Budget App Data';
 
 const TABS2 = {
@@ -620,20 +853,36 @@ const TABS2 = {
   scheduledPayments: 'ScheduledPayments',
   recurringIgnore: 'RecurringIgnore',
   history: 'History',
-  meta: 'Meta'
+  meta: 'Meta',
+  tips: 'Tips',
+  cashDeposits: 'CashDeposits',
+  payouts: 'Payouts',
+  allotments: 'Allotments',
+  goals: 'Goals',
+  budgetMonths: 'BudgetMonths',
+  merchantRules: 'MerchantRules',
+  plaidMap: 'PlaidMap'
 };
 
 const TAB_HEADERS = {
   [TABS2.accounts]:          [['Name','Balance','Color']],
   [TABS2.categories]:        [['Name','Planned','Color']],
   [TABS2.recurring]:         [['Name','Amount','Day','Account','Category','Frequency','PaidMonth']],
-  [TABS2.register]:          [['Date','Type','Description','Account','Category','Amount']],
+  [TABS2.register]:          [['Date','Type','Description','Account','Category','Amount','Source']],
   [TABS2.debts]:             [['Name','Balance','MinDue','Limit','Day','Status']],
   [TABS2.directDeposits]:    [['Name','Amount','Account','Frequency','NextDate']],
   [TABS2.scheduledPayments]: [['DebtName','Amount','Account','Date']],
   [TABS2.recurringIgnore]:   [['Name']],
   [TABS2.history]:           [['Month','Income','Charges','Surplus','CategoryBreakdown']],
-  [TABS2.meta]:              [['Key','Value']]
+  [TABS2.meta]:              [['Key','Value']],
+  [TABS2.tips]:              [['Date','Shift','Hours','Cash','Card','TipOut','Sales','Employer','Notes']],
+  [TABS2.cashDeposits]:      [['Date','Amount','Account']],
+  [TABS2.payouts]:           [['Type','Amount','ExpectedDate','Received','ReceivedDate']],
+  [TABS2.allotments]:        [['Source','TotalAmount','StartMonth','Months','MonthlyAmount']],
+  [TABS2.goals]:             [['Name','Target','Monthly','Saved']],
+  [TABS2.budgetMonths]:      [['Month','Category','Assigned']],
+  [TABS2.merchantRules]:     [['Merchant','Category']],
+  [TABS2.plaidMap]:          [['PlaidAccountId','AppAccount']]
 };
 
 let mode = 'sample'; // 'sample' or 'google'
@@ -664,8 +913,25 @@ let data = {
   scheduledPayments: [],
   recurringIgnore: [],
   history: [],
-  setupDate: null
+  setupDate: null,
+  tips: [],
+  cashDeposits: [],
+  payouts: [],
+  allotments: [],
+  goals: [],
+  budgetMonths: [],
+  merchantRules: [],
+  plaidMap: [],
+  metaRows: []
 };
+
+function clearData() {
+  data.accounts = []; data.categories = []; data.recurring = [];
+  data.transactions = []; data.debts = []; data.directDeposits = [];
+  data.scheduledPayments = []; data.recurringIgnore = []; data.history = []; data.setupDate = null;
+  data.tips = []; data.cashDeposits = []; data.payouts = []; data.allotments = []; data.goals = [];
+  data.budgetMonths = []; data.merchantRules = []; data.plaidMap = []; data.metaRows = [];
+}
 
 let payModalCtx = null;
 
@@ -673,8 +939,12 @@ let ui = {
   editingRecurring: null,
   editingDebt: null,
   editingAccount: null,
-  setupPendingAccounts: [],
-  setupSelectedColor: ACCOUNT_COLORS[0]
+  editingShift: null,
+  email: '',
+  givenName: '',
+  wiz: null,
+  queueEdits: {},
+  queueSelected: new Set()
 };
 
 function loadSampleData() {
@@ -726,7 +996,11 @@ function loadSampleData() {
     { debtName: 'Blaze', amount: 30, account: 'Chime checking', date: daysAhead(4) }
   ];
   data.recurringIgnore = [];
+  data.tips = []; data.cashDeposits = []; data.payouts = []; data.allotments = [];
+  data.goals = [{ name: 'Emergency fund', target: 1000, monthly: 50, saved: 250 }];
+  data.budgetMonths = []; data.merchantRules = []; data.plaidMap = [];
   data.setupDate = daysAgo(90);
+  data.metaRows = [['SetupDate', data.setupDate], ['SetupProgress', 'done']];
   const lastMonthDate = new Date();
   lastMonthDate.setMonth(lastMonthDate.getMonth() - 1);
   data.history = [
@@ -818,9 +1092,8 @@ function continueWithGoogle() {
 
 async function onSignedIn() {
   mode = 'google';
-  data.accounts = []; data.categories = []; data.recurring = [];
-  data.transactions = []; data.debts = []; data.directDeposits = [];
-  data.scheduledPayments = []; data.recurringIgnore = []; data.history = []; data.setupDate = null;
+  clearData();
+  resetBankState();
   document.getElementById('auth-screen').style.display = 'none';
   document.getElementById('app').style.display = 'flex';
   document.getElementById('menu-open-sheet').style.display = 'block';
@@ -834,14 +1107,20 @@ async function onSignedIn() {
   } catch (e) {
     toast('Could not reach your Sheet. Check your connection and try again.', 'error');
   }
+  await loadGoogleProfile();
   document.getElementById('settings-account-mode').textContent = 'Connected to Google Sheets';
   document.getElementById('settings-account-sub').textContent = 'Synced to "' + SHEET_TITLE + '" in your Google Drive.';
   renderAll();
-  if (!data.accounts.length) openSetupModal();
+  const progress = getMeta('SetupProgress');
+  if (progress && progress !== 'done') openWizard(parseInt(progress, 10) || 1);
+  else if (!data.accounts.length && progress !== 'done') openWizard(1);
+  initBankSync();
 }
 
 function continueWithSample() {
   mode = 'sample';
+  resetBankState();
+  ui.email = ''; ui.givenName = '';
   loadSampleData();
   document.getElementById('auth-screen').style.display = 'none';
   document.getElementById('app').style.display = 'flex';
@@ -856,6 +1135,8 @@ function signOut() {
     try { google.accounts.oauth2.revoke(accessToken, () => {}); } catch (e) {}
   }
   accessToken = null; tokenExpiresAt = 0; sheetId = null; mode = 'sample';
+  resetBankState();
+  closeAllModals();
   document.getElementById('app').style.display = 'none';
   document.getElementById('auth-screen').style.display = 'flex';
   toggleUserMenu(true);
@@ -870,7 +1151,7 @@ async function resetAllData() {
     toggleUserMenu(true);
     return;
   }
-  const typed = prompt('This clears every row in your Accounts, Categories, Recurring, Register, Debts, and DirectDeposits tabs. Your old v2.5.2 tabs are not touched. Type RESET to continue.');
+  const typed = prompt('This clears every row in this app\'s tabs (Accounts, Categories, Recurring, Register, Debts, DirectDeposits, Tips, Goals, and the rest). Your old v2.5.2 tabs are not touched, and linked banks stay linked. Type RESET to continue.');
   if (typed !== 'RESET') { toast('Reset cancelled.'); return; }
   toast('Clearing your sheet...');
   try {
@@ -879,12 +1160,11 @@ async function resetAllData() {
     toast('Could not clear the sheet. Try again.', 'error');
     return;
   }
-  data.accounts = []; data.categories = []; data.recurring = [];
-  data.transactions = []; data.debts = []; data.directDeposits = [];
+  clearData();
   renderAll();
   toast('Sheet cleared.', 'success');
   toggleUserMenu(true);
-  openSetupModal();
+  openWizard(1);
 }
 
 function toggleUserMenu(forceClose) {
@@ -963,6 +1243,7 @@ async function ensureSheet() {
   if (found.files && found.files.length > 0) {
     sheetId = found.files[0].id;
     await ensureTabs();
+    await ensureHeaderColumns();
     return;
   }
   const create = await gFetch('https://sheets.googleapis.com/v4/spreadsheets', {
@@ -1006,6 +1287,32 @@ async function addHeadersForTabs(tabs) {
   });
 }
 
+// Existing tabs that gained columns at the end (Register gained Source in
+// v3.6.0) get the new header cells written. Nothing is moved or renamed.
+async function ensureHeaderColumns() {
+  const tabs = Object.values(TABS2);
+  const qs = tabs.map(t => 'ranges=' + encodeURIComponent(t + '!1:1')).join('&');
+  const r = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchGet?${qs}`);
+  const j = await r.json();
+  const updates = [];
+  (j.valueRanges || []).forEach((vr, i) => {
+    const tab = tabs[i];
+    const want = TAB_HEADERS[tab][0];
+    const have = (vr.values && vr.values[0]) || [];
+    if (!have.length || have.length >= want.length) return;
+    if (!have.every((h, c) => h === want[c])) return;
+    updates.push({ range: `${tab}!${colLetter(have.length)}1`, values: [want.slice(have.length)] });
+  });
+  if (!updates.length) return;
+  await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ valueInputOption: 'RAW', data: updates })
+  });
+}
+
+function colLetter(i) { return String.fromCharCode(65 + i); }
+
 function openSheetUrl() {
   if (sheetId) window.open(`https://docs.google.com/spreadsheets/d/${sheetId}`, '_blank');
   toggleUserMenu(true);
@@ -1047,10 +1354,39 @@ async function rawAppend(tab, row) {
   return res;
 }
 
+// Every Sheet write runs one at a time, in the order it was made. Rows are
+// matched to memory by position, so two appends landing out of order would
+// make a later edit or delete hit the wrong row.
+let writeChain = Promise.resolve();
+function serialWrite(fn) {
+  const p = writeChain.then(fn, fn);
+  writeChain = p.catch(() => {});
+  return p;
+}
+
 async function appendRow(tab, row) {
   if (mode !== 'google') return;
-  try { await rawAppend(tab, row); }
-  catch (e) { queueWrite({ kind: 'append', tab, row }); toast('Not synced yet. Saved locally and will retry.', 'error'); }
+  return serialWrite(async () => {
+    try { await rawAppend(tab, row); }
+    catch (e) { queueWrite({ kind: 'append', tab, row }); toast('Not synced yet. Saved locally and will retry.', 'error'); }
+  });
+}
+
+async function appendRows(tab, rows) {
+  if (mode !== 'google' || !rows.length) return;
+  return serialWrite(async () => {
+    try {
+      const res = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${tab}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: rows })
+      });
+      if (!res.ok) throw new Error('Append failed: ' + res.status);
+    } catch (e) {
+      rows.forEach(row => queueWrite({ kind: 'append', tab, row }));
+      toast('Not synced yet. Saved locally and will retry.', 'error');
+    }
+  });
 }
 
 async function rawUpdateCell(tab, rowIndex, colIndex, value) {
@@ -1067,14 +1403,27 @@ async function rawUpdateCell(tab, rowIndex, colIndex, value) {
 
 async function updateRow(tab, rowIndex, rowValues) {
   if (mode !== 'google') return;
-  for (let c = 0; c < rowValues.length; c++) {
-    try { await rawUpdateCell(tab, rowIndex, c, rowValues[c]); }
-    catch (e) { queueWrite({ kind: 'update', tab, rowIndex, colIndex: c, value: rowValues[c] }); }
-  }
+  return serialWrite(async () => {
+    const row = rowIndex + 2;
+    try {
+      const res = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${tab}!A${row}:${colLetter(rowValues.length - 1)}${row}?valueInputOption=RAW`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: [rowValues] })
+      });
+      if (!res.ok) throw new Error('Update failed: ' + res.status);
+    } catch (e) {
+      for (let c = 0; c < rowValues.length; c++) queueWrite({ kind: 'update', tab, rowIndex, colIndex: c, value: rowValues[c] });
+    }
+  });
 }
 
 async function deleteSheetRow(tab, rowIndex) {
   if (mode !== 'google') return;
+  return serialWrite(() => rawDeleteSheetRow(tab, rowIndex));
+}
+
+async function rawDeleteSheetRow(tab, rowIndex) {
   try {
     const r = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties`);
     const meta = await r.json();
@@ -1105,22 +1454,34 @@ async function readSheet(tab) {
 }
 
 async function loadAllDataFromSheet() {
-  const [accounts, categories, recurring, register, debts, directDeposits, scheduled, ignore, history, meta] = await Promise.all([
+  const [accounts, categories, recurring, register, debts, directDeposits, scheduled, ignore, history, meta,
+         tips, cashDeposits, payouts, allotments, goals, budgetMonths, merchantRules, plaidMap] = await Promise.all([
     readSheet(TABS2.accounts), readSheet(TABS2.categories), readSheet(TABS2.recurring),
     readSheet(TABS2.register), readSheet(TABS2.debts), readSheet(TABS2.directDeposits),
-    readSheet(TABS2.scheduledPayments), readSheet(TABS2.recurringIgnore), readSheet(TABS2.history), readSheet(TABS2.meta)
+    readSheet(TABS2.scheduledPayments), readSheet(TABS2.recurringIgnore), readSheet(TABS2.history), readSheet(TABS2.meta),
+    readSheet(TABS2.tips), readSheet(TABS2.cashDeposits), readSheet(TABS2.payouts), readSheet(TABS2.allotments),
+    readSheet(TABS2.goals), readSheet(TABS2.budgetMonths), readSheet(TABS2.merchantRules), readSheet(TABS2.plaidMap)
   ]);
   data.accounts = accounts.map(r => ({ name: r[0], balance: parseFloat(r[1]) || 0, color: r[2] || ACCOUNT_COLORS[0] }));
   data.categories = categories.map((r, i) => ({ name: r[0], planned: parseFloat(r[1]) || 0, color: r[2] || PIE_COLORS[i % PIE_COLORS.length] }));
   data.recurring = recurring.map(r => ({ name: r[0], amount: parseFloat(r[1]) || 0, day: parseInt(r[2]) || 1, account: r[3] || '', category: r[4] || '', freq: r[5] || 'Monthly', paidMonth: r[6] || '' }));
-  data.transactions = register.map(r => ({ date: r[0], type: r[1], desc: r[2], account: r[3], category: r[4] || '', amount: parseFloat(r[5]) || 0 }));
+  data.transactions = register.map(r => ({ date: r[0], type: r[1], desc: r[2], account: r[3], category: r[4] || '', amount: parseFloat(r[5]) || 0, source: r[6] || '' }));
   data.debts = debts.map(r => ({ name: r[0], balance: parseFloat(r[1]) || 0, min: parseFloat(r[2]) || 0, limit: parseFloat(r[3]) || 0, day: parseInt(r[4]) || 1, status: r[5] || '' }));
   data.directDeposits = directDeposits.map(r => ({ name: r[0], amount: parseFloat(r[1]) || 0, account: r[2] || '', freq: r[3] || 'Biweekly', nextDate: r[4] || '' }));
   data.scheduledPayments = scheduled.map(r => ({ debtName: r[0], amount: parseFloat(r[1]) || 0, account: r[2] || '', date: r[3] || '' }));
   data.recurringIgnore = ignore.map(r => r[0]).filter(Boolean);
   data.history = history.map(r => { let breakdown = {}; try { breakdown = JSON.parse(r[4] || '{}'); } catch (e) {} return { month: r[0], income: parseFloat(r[1]) || 0, charges: parseFloat(r[2]) || 0, surplus: parseFloat(r[3]) || 0, breakdown }; });
-  const setupRow = meta.find(r => r[0] === 'SetupDate');
-  data.setupDate = setupRow ? setupRow[1] : null;
+  data.metaRows = meta.map(r => [r[0] || '', r[1] === undefined ? '' : String(r[1])]);
+  data.setupDate = getMeta('SetupDate') || null;
+  const num = v => parseFloat(v) || 0;
+  data.tips = tips.map(r => ({ date: r[0] || '', shift: r[1] || 'Other', hours: num(r[2]), cash: num(r[3]), card: num(r[4]), tipOut: r[5] === undefined ? '' : String(r[5]), sales: num(r[6]), employer: r[7] || '', notes: r[8] || '' }));
+  data.cashDeposits = cashDeposits.map(r => ({ date: r[0] || '', amount: num(r[1]), account: r[2] || '' }));
+  data.payouts = payouts.map(r => ({ type: r[0] || 'Grant', amount: num(r[1]), expectedDate: r[2] || '', received: r[3] === 'Yes', receivedDate: r[4] || '' }));
+  data.allotments = allotments.map(r => ({ source: r[0] || '', total: num(r[1]), startMonth: r[2] || '', months: parseInt(r[3], 10) || 1, monthly: num(r[4]) }));
+  data.goals = goals.map(r => ({ name: r[0] || '', target: num(r[1]), monthly: num(r[2]), saved: num(r[3]) }));
+  data.budgetMonths = budgetMonths.map(r => ({ month: r[0] || '', category: r[1] || '', assigned: num(r[2]) }));
+  data.merchantRules = merchantRules.map(r => ({ merchant: r[0] || '', category: r[1] || '' }));
+  data.plaidMap = plaidMap.map(r => ({ plaidAccountId: r[0] || '', appAccount: r[1] || '' }));
 }
 
 /* THEME */
@@ -1129,94 +1490,22 @@ function toggleTheme() {
   document.getElementById('theme-btn').innerHTML = isLight ? '&#9728; Light' : '&#9790; Dark';
 }
 
-/* SETUP MODAL (first login flow, invoked manually here for demo) */
-function openSetupModal() {
-  ui.setupPendingAccounts = [];
-  ui.setupSelectedColor = ACCOUNT_COLORS[0];
-  document.getElementById('setup-step-1').style.display = 'block';
-  document.getElementById('setup-step-2').style.display = 'none';
-  document.getElementById('step-dot-1').classList.add('active');
-  document.getElementById('step-dot-2').classList.remove('active');
-  renderSetupColorRow();
-  renderSetupAccountList();
-  document.getElementById('setup-modal').classList.add('open');
-}
-
-function renderSetupColorRow() {
-  document.getElementById('setup-color-row').innerHTML = ACCOUNT_COLORS.map(c => `
-    <div class="color-swatch ${c === ui.setupSelectedColor ? 'selected' : ''}" style="background:${c};" onclick="pickSetupColor('${c}')"></div>
-  `).join('');
-}
-
-function pickSetupColor(c) {
-  ui.setupSelectedColor = c;
-  renderSetupColorRow();
-}
-
-function addSetupAccount() {
-  const name = document.getElementById('setup-acc-name').value.trim();
-  const balance = parseFloat(document.getElementById('setup-acc-balance').value) || 0;
-  if (!name) { toast('Enter an account name first.', 'error'); return; }
-  ui.setupPendingAccounts.push({ name, balance, color: ui.setupSelectedColor });
-  document.getElementById('setup-acc-name').value = '';
-  document.getElementById('setup-acc-balance').value = '';
-  renderSetupAccountList();
-}
-
-function renderSetupAccountList() {
-  document.getElementById('setup-account-list').innerHTML = ui.setupPendingAccounts.map((a, i) => `
-    <div class="setup-account-row">
-      <span class="color-swatch" style="width:14px;height:14px;background:${a.color};"></span>
-      <span style="flex:1;">${a.name}</span>
-      <span class="mono">${fmt(a.balance)}</span>
-      <button class="chip-btn" onclick="removeSetupAccount(${i})">&times;</button>
-    </div>
-  `).join('');
-}
-
-function removeSetupAccount(i) {
-  ui.setupPendingAccounts.splice(i, 1);
-  renderSetupAccountList();
-}
-
-function setupGoToStep2() {
-  if (!ui.setupPendingAccounts.length) { toast('Add at least one account first.', 'error'); return; }
-  document.getElementById('setup-step-1').style.display = 'none';
-  document.getElementById('setup-step-2').style.display = 'block';
-  document.getElementById('step-dot-1').classList.remove('active');
-  document.getElementById('step-dot-2').classList.add('active');
-}
-
 const DEFAULT_CATEGORIES = ['Food','Gas','Groceries','Entertainment','Shopping','Health','Utilities','Subscriptions','Dining Out','Personal Care','Auto','Other'];
 
 function seedDefaultCategories() {
   data.categories = DEFAULT_CATEGORIES.map((name, i) => ({ name, planned: 0, color: PIE_COLORS[i % PIE_COLORS.length] }));
-  if (mode === 'google') {
-    data.categories.forEach(c => appendRow(TABS2.categories, [c.name, c.planned, c.color]));
-  }
-}
-
-function finishSetup() {
-  data.accounts = ui.setupPendingAccounts.slice();
-  document.getElementById('setup-modal').classList.remove('open');
-  if (mode === 'google') {
-    data.accounts.forEach(a => appendRow(TABS2.accounts, [a.name, a.balance, a.color]));
-    if (!data.setupDate) {
-      data.setupDate = new Date().toISOString().slice(0, 10);
-      appendRow(TABS2.meta, ['SetupDate', data.setupDate]);
-    }
-  }
-  if (!data.categories.length) seedDefaultCategories();
-  renderAll();
-  toast('You are all set up.', 'success');
+  appendRows(TABS2.categories, data.categories.map(c => [c.name, c.planned, c.color]));
 }
 
 /* NAV */
 function showScreen(name) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('screen-' + name).classList.add('active');
-  document.querySelectorAll('.nav-tab').forEach(t => t.classList.toggle('active', t.dataset.screen === name));
+  const tab = name === 'queue' ? 'settings' : name;
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.toggle('active', t.dataset.screen === tab));
   toggleUserMenu(true);
+  if (name === 'queue') renderQueue();
+  if (name === 'tips') renderTips();
 }
 
 /* RENDER ALL */
@@ -1230,11 +1519,17 @@ function renderAll() {
   renderDebts();
   renderSettings();
   renderDirectDeposits();
+  renderTips();
+  renderPreferences();
+  renderSchool();
+  renderBankSync();
+  renderActivity();
+  renderIdentity();
 }
 
 function populateAccountSelects() {
   const opts = data.accounts.map(a => `<option>${a.name}</option>`).join('');
-  ['rec-account', 'txn-account', 'txn-to-account', 'dd-account', 'pay-account'].forEach(id => {
+  ['rec-account', 'txn-account', 'txn-to-account', 'dd-account', 'pay-account', 'cash-account'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = opts || '<option value="">No accounts yet</option>';
   });
@@ -1242,6 +1537,8 @@ function populateAccountSelects() {
     const isTransfer = this.value === 'transfer';
     document.getElementById('txn-to-account-group').style.display = isTransfer ? 'flex' : 'none';
     document.getElementById('txn-category-group').style.display = isTransfer ? 'none' : 'flex';
+    document.getElementById('txn-source-group').style.display = this.value === 'deposit' ? 'flex' : 'none';
+    onTxnSourceChange();
   };
 }
 
@@ -1301,6 +1598,8 @@ function hexToRgba(hex, alpha) {
 
 function renderBudget() {
   const chipsEl = document.getElementById('budget-account-chips');
+  const showCash = earnsTips() && countCashOnHand();
+  const cash = showCash ? cashOnHand() : 0;
   chipsEl.innerHTML = data.accounts.length ? data.accounts.map(a => `
     <div class="account-chip">
       <span class="dot" style="background:${a.color};"></span>
@@ -1309,11 +1608,27 @@ function renderBudget() {
         <div class="bal">${fmt(a.balance)}</div>
       </div>
     </div>
-  `).join('') : '<div class="empty-state">Add an account in Settings to see balances here.</div>';
-  const total = data.accounts.reduce((s, a) => s + a.balance, 0);
-  document.getElementById('budget-total-balance').textContent = data.accounts.length ? 'Total across accounts: ' + fmt(total) : '';
+  `).join('') + (showCash ? `
+    <div class="account-chip">
+      <span class="dot" style="background:var(--muted);"></span>
+      <div>
+        <div class="name">Cash on hand</div>
+        <div class="bal">${fmt(cash)}</div>
+      </div>
+    </div>` : '') : '<div class="empty-state">Add an account in Settings to see balances here.</div>';
+  const total = data.accounts.reduce((s, a) => s + a.balance, 0) + cash;
+  document.getElementById('budget-total-balance').textContent = data.accounts.length ? (showCash ? 'Total across accounts and cash on hand: ' : 'Total across accounts: ') + fmt(total) : '';
 
-  const income = monthIncome();
+  const isZero = budgetStyle() === 'zero';
+  document.getElementById('plan-budget-block').style.display = isZero ? 'none' : 'block';
+  document.getElementById('zero-budget-block').style.display = isZero ? 'block' : 'none';
+  renderGoals();
+  if (isZero) renderZeroBudget();
+
+  const curMk = monthKey(new Date());
+  const school = allotmentIncome(curMk) + schoolLumpIncome(curMk);
+  const income = monthIncome() + school;
+  document.getElementById('budget-income-sub').textContent = school > 0 ? 'Includes ' + fmt(school) + ' from school aid' : '';
   const charges = monthChargesTotal();
   const surplus = income - charges;
   document.getElementById('budget-income').textContent = fmt(income);
@@ -1527,22 +1842,39 @@ function addTransaction() {
     const toAccount = document.getElementById('txn-to-account').value;
     const t = { date, type: 'transfer', desc: desc + ' (to ' + toAccount + ')', amount, account, category: '' };
     data.transactions.push(t);
-    appendRow(TABS2.register, [t.date, t.type, t.desc, t.account, t.category, t.amount]);
+    appendRow(TABS2.register, txnRow(t));
     adjustBalance(account, -amount);
     adjustBalance(toAccount, amount);
   } else {
-    const t = { date, type, desc, amount, account, category };
+    let source = '';
+    let spreadMonths = 0;
+    if (type === 'deposit') {
+      source = document.getElementById('txn-source').value;
+      if ((source === 'Grant' || source === 'Loan') && document.getElementById('txn-spread').checked) {
+        spreadMonths = Math.max(1, parseInt(document.getElementById('txn-spread-months').value, 10) || 4);
+        source += ' (spread)';
+      }
+    }
+    const t = { date, type, desc, amount, account, category, source };
     data.transactions.push(t);
-    appendRow(TABS2.register, [t.date, t.type, t.desc, t.account, t.category, t.amount]);
+    appendRow(TABS2.register, txnRow(t));
     adjustBalance(account, type === 'deposit' ? amount : -amount);
+    if (spreadMonths) addAllotment(baseSource(source) + ': ' + desc, amount, date.slice(0, 7), spreadMonths);
+    const kind = baseSource(source);
+    if (kind === 'Grant' || kind === 'Loan') {
+      const p = matchPayout(kind, amount, date);
+      if (p) toast('Matched to the expected ' + kind.toLowerCase() + ' payout of ' + fmt(p.amount) + '.', 'success');
+    }
   }
 
   document.getElementById('txn-desc').value = '';
   document.getElementById('txn-amount').value = '';
+  document.getElementById('txn-spread').checked = false;
   renderRegister();
   renderBudget();
   renderSettings();
-  toast('Transaction added.', 'success');
+  renderSchool();
+  if (!document.querySelector('#toast.show')) toast('Transaction added.', 'success');
 }
 
 function adjustBalance(accountName, delta) {
@@ -1582,7 +1914,7 @@ function renderRegister() {
       <tr>
         <td>${t.date}</td>
         <td>${t.desc} ${looksRecurring ? '<span class="badge recurring">Looks recurring</span>' : ''}</td>
-        <td style="text-transform:capitalize;">${t.type}</td>
+        <td><span style="text-transform:capitalize;">${t.type}</span>${t.source ? ` <span style="font-size:11px;color:var(--muted);">${esc(sourceLabel(t.source))}</span>` : ''}</td>
         <td>${t.account}</td>
         <td>${t.category || '<span style="color:var(--muted);">--</span>'}</td>
         <td class="mono list-row-amount ${amountClass}">${sign}${fmt(t.amount)}</td>
@@ -1730,7 +2062,7 @@ function applyDebtPayment(debtName, amount, account) {
   adjustBalance(account, -amount);
   const t = { date: new Date().toISOString().slice(0,10), type: 'expense', desc: debtName + ' payment', amount, account, category: 'Debt' };
   data.transactions.push(t);
-  appendRow(TABS2.register, [t.date, t.type, t.desc, t.account, t.category, t.amount]);
+  appendRow(TABS2.register, txnRow(t));
 }
 
 /* PAY MODAL */
@@ -1790,7 +2122,7 @@ function submitPayModal() {
     adjustBalance(account, -amount);
     const t = { date: new Date().toISOString().slice(0,10), type: 'expense', desc: r.name, amount, account, category: r.category };
     data.transactions.push(t);
-    appendRow(TABS2.register, [t.date, t.type, t.desc, t.account, t.category, t.amount]);
+    appendRow(TABS2.register, txnRow(t));
     r.paidMonth = monthKey(new Date());
     updateRow(TABS2.recurring, payModalCtx.index, [r.name, r.amount, r.day, r.account, r.category, r.freq, r.paidMonth]);
     renderRecurring();
@@ -1837,6 +2169,8 @@ function saveAccount() {
   if (!item.name) { toast('Enter an account name first.', 'error'); return; }
   const row = [item.name, item.balance, item.color];
   if (ui.editingAccount !== null) {
+    const oldName = data.accounts[ui.editingAccount].name;
+    if (oldName !== item.name) renameAccountReferences(oldName, item.name);
     data.accounts[ui.editingAccount] = item;
     updateRow(TABS2.accounts, ui.editingAccount, row);
     ui.editingAccount = null;
@@ -1973,6 +2307,1632 @@ function renderDirectDeposits() {
       </td>
     </tr>
   `).join('');
+}
+
+/* ============================================================
+   v3.6.0 HELPERS
+   ============================================================ */
+function esc(v) {
+  return String(v === undefined || v === null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+function sum(list, fn) { return list.reduce((s, x) => s + (Number(fn(x)) || 0), 0); }
+function localToday() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function parseYMD(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(NaN);
+}
+function ymd(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function dayDiff(a, b) { return Math.abs(Math.round((parseYMD(a) - parseYMD(b)) / 86400000)); }
+function addMonthsKey(mk, n) {
+  const [y, m] = mk.split('-').map(Number);
+  return monthKey(new Date(y, m - 1 + n, 1));
+}
+function normName(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function namesSimilar(a, b) {
+  a = normName(a); b = normName(b);
+  if (!a || !b) return false;
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+  const ta = new Set(a.split(' ').filter(w => w.length > 2));
+  const tb = new Set(b.split(' ').filter(w => w.length > 2));
+  if (!ta.size || !tb.size) return false;
+  let hits = 0;
+  ta.forEach(w => { if (tb.has(w)) hits++; });
+  return hits / Math.min(ta.size, tb.size) >= 0.5;
+}
+function accountExists(name) { return !!name && data.accounts.some(a => a.name === name); }
+function uniqueAccountName(name) {
+  let n = name, i = 2;
+  while (data.accounts.some(a => a.name === n)) n = name + ' ' + i++;
+  return n;
+}
+function findCategoryName(name) {
+  const c = data.categories.find(c => c.name.toLowerCase() === String(name || '').toLowerCase());
+  return c ? c.name : '';
+}
+function ensureCategory(name) {
+  if (!name) return '';
+  const found = findCategoryName(name);
+  if (found) return found;
+  const c = { name, planned: 0, color: PIE_COLORS[data.categories.length % PIE_COLORS.length] };
+  data.categories.push(c);
+  appendRow(TABS2.categories, [c.name, c.planned, c.color]);
+  return name;
+}
+function txnRow(t) { return [t.date, t.type, t.desc, t.account, t.category || '', t.amount, t.source || '']; }
+function baseSource(s) { return String(s || '').replace(/ \(spread\)$/, ''); }
+function isSpreadSource(s) { return / \(spread\)$/.test(s || ''); }
+function sourceLabel(s) {
+  if (isSpreadSource(s)) return baseSource(s) + ', spread';
+  return s;
+}
+function closeAllModals() {
+  document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open'));
+}
+function renameAccountReferences(oldName, newName) {
+  data.plaidMap.forEach((m, i) => {
+    if (m.appAccount === oldName) { m.appAccount = newName; updateRow(TABS2.plaidMap, i, [m.plaidAccountId, m.appAccount]); }
+  });
+}
+
+/* ---- Meta (key/value) ---- */
+function getMeta(key, fallback) {
+  const r = data.metaRows.find(r => r[0] === key);
+  if (r && r[1] !== undefined && r[1] !== '') return r[1];
+  return fallback === undefined ? '' : fallback;
+}
+function setMeta(key, value) {
+  value = value === undefined || value === null ? '' : String(value);
+  const i = data.metaRows.findIndex(r => r[0] === key);
+  if (i >= 0) {
+    if (data.metaRows[i][1] === value) return;
+    data.metaRows[i][1] = value;
+    updateRow(TABS2.meta, i, [key, value]);
+  } else {
+    data.metaRows.push([key, value]);
+    appendRow(TABS2.meta, [key, value]);
+  }
+}
+function earnsTips() { return getMeta('EarnsTips') === 'yes'; }
+function countCashOnHand() { return getMeta('CountCashOnHand', 'yes') !== 'no'; }
+function budgetStyle() { return getMeta('BudgetStyle', 'plan') === 'zero' ? 'zero' : 'plan'; }
+
+/* ---- Identity ---- */
+async function loadGoogleProfile() {
+  try {
+    const r = await gFetch('https://www.googleapis.com/oauth2/v3/userinfo');
+    const j = await r.json();
+    ui.email = j.email || '';
+    ui.givenName = j.given_name || '';
+  } catch (e) {}
+}
+function renderIdentity() {
+  const name = getMeta('FirstName') || ui.givenName || ui.email || 'T';
+  document.getElementById('user-avatar').textContent = name.charAt(0).toUpperCase();
+  document.getElementById('settings-account-email').textContent = mode === 'google' && ui.email ? 'Signed in as ' + ui.email : '';
+  document.getElementById('nav-tips').style.display = earnsTips() ? '' : 'none';
+  if (!earnsTips() && document.getElementById('screen-tips').classList.contains('active')) showScreen('budget');
+  updateQueueBadges();
+}
+
+/* ============================================================
+   PREFERENCES
+   ============================================================ */
+function renderPreferences() {
+  document.getElementById('pref-style').value = budgetStyle();
+  document.getElementById('pref-tips').checked = earnsTips();
+  document.getElementById('pref-cash').checked = countCashOnHand();
+}
+function setBudgetStyle(v) {
+  setMeta('BudgetStyle', v === 'zero' ? 'zero' : 'plan');
+  renderBudget();
+  toast(v === 'zero' ? 'Switched to zero-based budgeting.' : 'Switched to plan vs. actual.', 'success');
+}
+function setEarnsTips(on) {
+  setMeta('EarnsTips', on ? 'yes' : 'no');
+  renderAll();
+}
+function setCountCash(on) {
+  setMeta('CountCashOnHand', on ? 'yes' : 'no');
+  renderBudget();
+}
+
+/* ============================================================
+   SCHOOL: payouts and allotments
+   ============================================================ */
+function renderSchool() {
+  const input = document.getElementById('pref-school');
+  if (document.activeElement !== input) input.value = getMeta('SchoolName');
+  const tbody = document.getElementById('payouts-tbody');
+  if (!data.payouts.length) {
+    tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state">No expected payouts.</div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.payouts.map((p, i) => `
+    <tr>
+      <td>${esc(p.type)}</td>
+      <td class="mono">${fmt(p.amount)}</td>
+      <td>${esc(p.expectedDate || '--')}</td>
+      <td>${p.received ? `<span class="badge paid">Received ${esc(p.receivedDate)}</span>` : '<span class="badge upcoming">Expected</span>'}</td>
+      <td><button class="chip-btn" onclick="deletePayout(${i})">Delete</button></td>
+    </tr>`).join('');
+}
+function saveSchoolName() {
+  setMeta('SchoolName', document.getElementById('pref-school').value.trim());
+  toast('School saved.', 'success');
+}
+function addPayout(type, amount, expectedDate) {
+  const p = { type: type === 'Loan' ? 'Loan' : 'Grant', amount: round2(amount), expectedDate: expectedDate || '', received: false, receivedDate: '' };
+  data.payouts.push(p);
+  appendRow(TABS2.payouts, payoutRow(p));
+}
+function payoutRow(p) { return [p.type, p.amount, p.expectedDate, p.received ? 'Yes' : 'No', p.receivedDate || '']; }
+function addPayoutFromSettings() {
+  const amount = parseFloat(document.getElementById('payout-amount').value) || 0;
+  if (!amount) { toast('Enter an amount first.', 'error'); return; }
+  addPayout(document.getElementById('payout-type').value, amount, document.getElementById('payout-date').value);
+  document.getElementById('payout-amount').value = '';
+  document.getElementById('payout-date').value = '';
+  renderSchool();
+}
+function deletePayout(i) {
+  if (!confirm('Delete this expected payout?')) return;
+  data.payouts.splice(i, 1);
+  deleteSheetRow(TABS2.payouts, i);
+  renderSchool();
+}
+// Closest expected payout of the same type, amount within 15%, date within 30 days.
+function matchPayout(type, amount, date) {
+  let best = -1, bestDiff = Infinity;
+  data.payouts.forEach((p, i) => {
+    if (p.received || p.type !== type) return;
+    if (Math.abs(amount - p.amount) > p.amount * 0.15) return;
+    const dd = p.expectedDate ? dayDiff(date, p.expectedDate) : 0;
+    if (dd > 30) return;
+    if (dd < bestDiff) { best = i; bestDiff = dd; }
+  });
+  if (best < 0) return null;
+  const p = data.payouts[best];
+  p.received = true;
+  p.receivedDate = date;
+  updateRow(TABS2.payouts, best, payoutRow(p));
+  return p;
+}
+function addAllotment(source, total, startMonth, months) {
+  const a = { source, total: round2(total), startMonth, months, monthly: round2(total / months) };
+  data.allotments.push(a);
+  appendRow(TABS2.allotments, [a.source, a.total, a.startMonth, a.months, a.monthly]);
+}
+function allotmentIncome(mk) {
+  return round2(sum(data.allotments.filter(a => a.startMonth && a.startMonth <= mk && mk < addMonthsKey(a.startMonth, a.months)), a => a.monthly));
+}
+function schoolLumpIncome(mk) {
+  return round2(sum(data.transactions.filter(t => t.type === 'deposit' && String(t.date).slice(0, 7) === mk && (t.source === 'Grant' || t.source === 'Loan')), t => t.amount));
+}
+function onTxnSourceChange() {
+  const type = document.getElementById('txn-type').value;
+  const src = document.getElementById('txn-source').value;
+  document.getElementById('txn-spread-group').style.display = type === 'deposit' && (src === 'Grant' || src === 'Loan') ? 'flex' : 'none';
+}
+
+/* ============================================================
+   TIPS
+   ============================================================ */
+function tipOutDollars(s) {
+  const v = String(s.tipOut || '').trim();
+  if (!v) return 0;
+  if (v.endsWith('%')) return round2((parseFloat(v) || 0) / 100 * (s.sales || 0));
+  return parseFloat(v) || 0;
+}
+function tipNet(s) { return round2(s.cash + s.card - tipOutDollars(s)); }
+function cashOnHand() { return round2(sum(data.tips, s => s.cash) - sum(data.cashDeposits, d => d.amount)); }
+function tipRow(s) { return [s.date, s.shift, s.hours, s.cash, s.card, s.tipOut, s.sales || '', s.employer, s.notes]; }
+function tipTotals(list) {
+  const cash = round2(sum(list, s => s.cash)), card = round2(sum(list, s => s.card));
+  return { cash, card, combined: round2(cash + card) };
+}
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function bestBy(list, keyFn) {
+  const groups = {};
+  list.forEach(s => { const k = keyFn(s); (groups[k] = groups[k] || []).push(tipNet(s)); });
+  let best = null, bestAvg = -Infinity;
+  Object.keys(groups).forEach(k => {
+    const avg = groups[k].reduce((a, b) => a + b, 0) / groups[k].length;
+    if (avg > bestAvg) { bestAvg = avg; best = k; }
+  });
+  return best === null ? null : { key: best, avg: round2(bestAvg) };
+}
+function renderTips() {
+  if (!document.getElementById('tips-totals')) return;
+  const today = parseYMD(localToday());
+  const weekStart = new Date(today); weekStart.setDate(today.getDate() - today.getDay());
+  const ws = ymd(weekStart), mk = monthKey(today), yr = String(today.getFullYear());
+  const periods = [
+    ['This week', data.tips.filter(s => s.date >= ws)],
+    ['This month', data.tips.filter(s => s.date.slice(0, 7) === mk)],
+    ['Year to date', data.tips.filter(s => s.date.slice(0, 4) === yr)],
+    ['All time', data.tips]
+  ];
+  document.getElementById('tips-totals').innerHTML = periods.map(([label, list]) => {
+    const t = tipTotals(list);
+    return `<div class="card">
+      <div class="card-label">${label}</div>
+      <div class="card-value green">${fmt(t.combined)}</div>
+      <div class="card-sub">Cash ${fmt(t.cash)}, card ${fmt(t.card)}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('tips-cash-on-hand').textContent = fmt(cashOnHand());
+  document.getElementById('tips-cash-sub').textContent = countCashOnHand()
+    ? 'Counts toward your available money on the Budget screen'
+    : 'Not counted toward available money (change in Settings)';
+
+  const net = round2(sum(data.tips, tipNet));
+  const hours = sum(data.tips, s => s.hours);
+  const bestDay = bestBy(data.tips, s => parseYMD(s.date).getDay());
+  const bestShift = bestBy(data.tips, s => s.shift);
+  document.getElementById('tips-stats').innerHTML = [
+    ['Net tips after tip-out', fmt(net), 'All time'],
+    ['Effective hourly', hours > 0 ? fmt(net / hours) : '--', 'Tips after tip-out per hour, base wage not included'],
+    ['Average per shift', data.tips.length ? fmt(net / data.tips.length) : '--', data.tips.length + ' shift' + (data.tips.length === 1 ? '' : 's')],
+    ['Best day', bestDay ? WEEKDAYS[bestDay.key] : '--', bestDay ? fmt(bestDay.avg) + ' a shift on average' : ''],
+    ['Best shift', bestShift ? esc(bestShift.key) : '--', bestShift ? fmt(bestShift.avg) + ' a shift on average' : '']
+  ].map(([l, v, sub]) => `<div class="card"><div class="card-label">${l}</div><div class="card-value">${v}</div><div class="card-sub">${sub}</div></div>`).join('');
+
+  const tbody = document.getElementById('tips-tbody');
+  if (!data.tips.length) {
+    tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state">No shifts logged yet.</div></td></tr>';
+  } else {
+    const sorted = data.tips.map((s, i) => ({ s, i })).sort((a, b) => b.s.date.localeCompare(a.s.date));
+    tbody.innerHTML = sorted.map(({ s, i }) => `
+      <tr>
+        <td>${esc(s.date)}</td>
+        <td>${esc(s.shift)}</td>
+        <td>${s.hours || '--'}</td>
+        <td class="mono">${fmt(s.cash)}</td>
+        <td class="mono">${fmt(s.card)}</td>
+        <td class="mono">${s.tipOut ? fmt(tipOutDollars(s)) + (String(s.tipOut).endsWith('%') ? ' (' + esc(s.tipOut) + ')' : '') : '--'}</td>
+        <td class="mono list-row-amount green">${fmt(tipNet(s))}</td>
+        <td>${esc(s.employer || '--')}</td>
+        <td>
+          <button class="chip-btn" onclick="editShift(${i})">Edit</button>
+          <button class="chip-btn" onclick="deleteShift(${i})">Delete</button>
+        </td>
+      </tr>`).join('');
+  }
+  if (ui.editingShift === null) resetShiftForm(false);
+}
+function resetShiftForm(force) {
+  const dateEl = document.getElementById('tip-date');
+  if (!force && dateEl.value) return;
+  dateEl.value = localToday();
+  ['tip-hours', 'tip-cash', 'tip-card', 'tip-sales', 'tip-notes'].forEach(id => document.getElementById(id).value = '');
+  const def = getMeta('DefaultTipOut');
+  document.getElementById('tip-tipout').value = def ? parseFloat(def) || '' : '';
+  document.getElementById('tip-tipout-type').value = String(def).endsWith('%') ? '%' : '$';
+  document.getElementById('tip-employer').value = getMeta('TipEmployer');
+}
+function saveShift() {
+  const val = id => document.getElementById(id).value;
+  const tipVal = val('tip-tipout').trim();
+  const s = {
+    date: val('tip-date') || localToday(),
+    shift: val('tip-shift'),
+    hours: parseFloat(val('tip-hours')) || 0,
+    cash: parseFloat(val('tip-cash')) || 0,
+    card: parseFloat(val('tip-card')) || 0,
+    tipOut: tipVal ? (val('tip-tipout-type') === '%' ? tipVal + '%' : tipVal) : '',
+    sales: parseFloat(val('tip-sales')) || 0,
+    employer: val('tip-employer').trim(),
+    notes: val('tip-notes').trim()
+  };
+  if (!s.cash && !s.card && !s.hours) { toast('Enter hours or tips first.', 'error'); return; }
+  if (ui.editingShift !== null) {
+    data.tips[ui.editingShift] = s;
+    updateRow(TABS2.tips, ui.editingShift, tipRow(s));
+    cancelEditShift();
+  } else {
+    data.tips.push(s);
+    appendRow(TABS2.tips, tipRow(s));
+    resetShiftForm(true);
+  }
+  renderTips();
+  renderBudget();
+  toast('Shift saved.', 'success');
+}
+function editShift(i) {
+  const s = data.tips[i];
+  document.getElementById('tip-date').value = s.date;
+  document.getElementById('tip-shift').value = s.shift;
+  document.getElementById('tip-hours').value = s.hours || '';
+  document.getElementById('tip-cash').value = s.cash || '';
+  document.getElementById('tip-card').value = s.card || '';
+  document.getElementById('tip-tipout').value = s.tipOut ? parseFloat(s.tipOut) || '' : '';
+  document.getElementById('tip-tipout-type').value = String(s.tipOut).endsWith('%') ? '%' : '$';
+  document.getElementById('tip-sales').value = s.sales || '';
+  document.getElementById('tip-employer').value = s.employer;
+  document.getElementById('tip-notes').value = s.notes;
+  ui.editingShift = i;
+  document.getElementById('tip-cancel-btn').style.display = 'inline-flex';
+  document.getElementById('tip-form-title').textContent = 'Edit shift';
+  document.getElementById('tip-form-title').scrollIntoView({ behavior: 'smooth' });
+}
+function cancelEditShift() {
+  ui.editingShift = null;
+  document.getElementById('tip-cancel-btn').style.display = 'none';
+  document.getElementById('tip-form-title').textContent = 'Log a shift';
+  resetShiftForm(true);
+}
+function deleteShift(i) {
+  if (!confirm('Delete this shift?')) return;
+  data.tips.splice(i, 1);
+  deleteSheetRow(TABS2.tips, i);
+  if (ui.editingShift !== null) cancelEditShift();
+  renderTips();
+  renderBudget();
+}
+function openCashModal() {
+  if (!data.accounts.length) { toast('Add an account first.', 'error'); return; }
+  const coh = cashOnHand();
+  document.getElementById('cash-amount').value = coh > 0 ? coh.toFixed(2) : '';
+  document.getElementById('cash-modal').classList.add('open');
+}
+function closeCashModal() { document.getElementById('cash-modal').classList.remove('open'); }
+function submitCashDeposit() {
+  const amount = round2(parseFloat(document.getElementById('cash-amount').value) || 0);
+  const account = document.getElementById('cash-account').value;
+  if (!amount || amount < 0) { toast('Enter an amount first.', 'error'); return; }
+  if (!account) { toast('Choose an account first.', 'error'); return; }
+  const date = localToday();
+  const d = { date, amount, account };
+  data.cashDeposits.push(d);
+  appendRow(TABS2.cashDeposits, [d.date, d.amount, d.account]);
+  const t = { date, type: 'deposit', desc: 'Cash tips deposit', amount, account, category: '', source: 'Cash tips' };
+  data.transactions.push(t);
+  appendRow(TABS2.register, txnRow(t));
+  adjustBalance(account, amount);
+  closeCashModal();
+  renderAll();
+  toast('Deposited ' + fmt(amount) + ' into ' + account + '.', 'success');
+}
+
+/* ============================================================
+   ZERO-BASED BUDGET AND GOALS
+   ============================================================ */
+const GOAL_PREFIX = 'Goal: ';
+function zeroIncome(mk) {
+  const countCash = earnsTips() && countCashOnHand();
+  const deposits = data.transactions.filter(t => t.type === 'deposit' && String(t.date).slice(0, 7) === mk && !isSpreadSource(t.source));
+  // Cash tips count when earned (if counted), so depositing them is not new income.
+  const fromDeposits = sum(deposits.filter(t => !(countCash && t.source === 'Cash tips')), t => t.amount);
+  const released = allotmentIncome(mk);
+  const cashTips = countCash ? sum(data.tips.filter(s => s.date.slice(0, 7) === mk), s => s.cash) : 0;
+  return { total: round2(fromDeposits + released + cashTips), deposits: round2(fromDeposits), released, cashTips: round2(cashTips) };
+}
+function getAssigned(mk, cat) {
+  const r = data.budgetMonths.find(b => b.month === mk && b.category === cat);
+  return r ? r.assigned : 0;
+}
+function setAssigned(mk, cat, value) {
+  const amount = round2(parseFloat(value) || 0);
+  const i = data.budgetMonths.findIndex(b => b.month === mk && b.category === cat);
+  if (i >= 0) {
+    data.budgetMonths[i].assigned = amount;
+    updateRow(TABS2.budgetMonths, i, [mk, cat, amount]);
+  } else {
+    data.budgetMonths.push({ month: mk, category: cat, assigned: amount });
+    appendRow(TABS2.budgetMonths, [mk, cat, amount]);
+  }
+  renderBudget();
+}
+// A new month starts from the most recent earlier month's assignments.
+function ensureBudgetMonth(mk) {
+  if (data.budgetMonths.some(b => b.month === mk)) return;
+  const earlier = [...new Set(data.budgetMonths.map(b => b.month))].filter(m => m < mk).sort();
+  if (!earlier.length) return;
+  const last = earlier[earlier.length - 1];
+  const rows = data.budgetMonths.filter(b => b.month === last).map(b => ({ month: mk, category: b.category, assigned: b.assigned }));
+  data.budgetMonths.push(...rows);
+  appendRows(TABS2.budgetMonths, rows.map(b => [b.month, b.category, b.assigned]));
+}
+function renderZeroBudget() {
+  const mk = monthKey(new Date());
+  ensureBudgetMonth(mk);
+  const inc = zeroIncome(mk);
+  const assigned = round2(sum(data.budgetMonths.filter(b => b.month === mk), b => b.assigned));
+  const left = round2(inc.total - assigned);
+  document.getElementById('zb-income').textContent = fmt(inc.total);
+  const parts = ['Deposits ' + fmt(inc.deposits)];
+  if (inc.released) parts.push('school aid ' + fmt(inc.released));
+  if (inc.cashTips) parts.push('cash tips ' + fmt(inc.cashTips));
+  document.getElementById('zb-income-sub').textContent = parts.join(', ');
+  document.getElementById('zb-assigned').textContent = fmt(assigned);
+  const leftEl = document.getElementById('zb-left');
+  leftEl.textContent = fmt(left);
+  leftEl.className = 'card-value ' + (Math.abs(left) < 0.005 ? 'green' : (left > 0 ? 'warn' : 'red'));
+  document.getElementById('zb-left-sub').textContent = Math.abs(left) < 0.005
+    ? 'Every dollar has a job'
+    : (left > 0 ? 'Assign this to categories or goals' : 'You assigned more than came in. Lower an amount.');
+
+  const spent = {};
+  data.transactions.filter(t => t.type === 'expense' && String(t.date).slice(0, 7) === mk).forEach(t => {
+    const c = t.category || 'Uncategorized';
+    spent[c] = (spent[c] || 0) + t.amount;
+  });
+  const grid = document.getElementById('zb-category-grid');
+  if (!data.categories.length) {
+    grid.innerHTML = '<div class="empty-state">No categories yet.</div>';
+    return;
+  }
+  grid.innerHTML = data.categories.map((c, i) => {
+    const color = c.color || PIE_COLORS[i % PIE_COLORS.length];
+    const a = getAssigned(mk, c.name);
+    const sp = round2(spent[c.name] || 0);
+    const rem = round2(a - sp);
+    return `
+      <div style="position:relative;aspect-ratio:1;background:${hexToRgba(color, 0.14)};border:1px solid ${hexToRgba(color, 0.3)};border-radius:12px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;">
+        <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;">${esc(c.name)}</div>
+        <div style="font-size:11px;color:var(--muted);">Assigned
+          <input type="number" step="0.01" class="inline-input" style="display:block;width:100%;margin-top:4px;" value="${a || ''}" placeholder="0.00" onchange="setAssigned('${mk}', data.categories[${i}].name, this.value)" />
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--muted);">Spent <span class="mono">${fmt(sp)}</span></div>
+          <div class="mono" style="font-size:16px;margin-top:2px;color:${rem < 0 ? 'var(--danger)' : 'var(--text)'};">${fmt(rem)}</div>
+          <div style="font-size:11px;color:var(--muted);">remaining</div>
+        </div>
+        <button class="chip-btn" style="position:absolute;bottom:10px;right:10px;" onclick="removeCategory(${i})">&times;</button>
+      </div>`;
+  }).join('');
+}
+function goalRow(g) { return [g.name, g.target, g.monthly, g.saved]; }
+function renderGoals() {
+  const body = document.getElementById('goals-list-body');
+  if (!data.goals.length) { body.innerHTML = '<div class="empty-state">No savings goals yet.</div>'; return; }
+  const zero = budgetStyle() === 'zero';
+  const mk = monthKey(new Date());
+  body.innerHTML = data.goals.map((g, i) => {
+    const pct = g.target > 0 ? Math.min(100, Math.round(g.saved / g.target * 100)) : 0;
+    return `
+    <div class="list-row">
+      <div class="list-row-left" style="flex:1;">
+        <div class="list-row-name">${esc(g.name)}</div>
+        <div class="list-row-date">Saved ${fmt(g.saved)} of ${fmt(g.target)}, ${fmt(g.monthly)} a month</div>
+        <div class="progress-track" style="margin-top:6px;max-width:260px;"><div class="progress-fill" style="width:${pct}%;background:var(--accent2);"></div></div>
+      </div>
+      ${zero ? `<div style="font-size:11px;color:var(--muted);">Assigned <input type="number" step="0.01" class="inline-input" value="${getAssigned(mk, GOAL_PREFIX + g.name) || ''}" placeholder="0.00" onchange="setAssigned('${mk}', GOAL_PREFIX + data.goals[${i}].name, this.value)" /></div>` : ''}
+      <div>
+        <button class="chip-btn" onclick="addToGoal(${i})">Add money</button>
+        <button class="chip-btn" onclick="deleteGoal(${i})">Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function toggleGoalForm() {
+  const f = document.getElementById('goal-form');
+  f.style.display = f.style.display === 'none' ? 'block' : 'none';
+}
+function addGoal(name, target, monthly) {
+  const g = { name, target: round2(target), monthly: round2(monthly), saved: 0 };
+  data.goals.push(g);
+  appendRow(TABS2.goals, goalRow(g));
+}
+function saveGoalFromForm() {
+  const name = document.getElementById('goal-name').value.trim();
+  if (!name) { toast('Enter a goal name first.', 'error'); return; }
+  addGoal(name, parseFloat(document.getElementById('goal-target').value) || 0, parseFloat(document.getElementById('goal-monthly').value) || 0);
+  ['goal-name', 'goal-target', 'goal-monthly'].forEach(id => document.getElementById(id).value = '');
+  toggleGoalForm();
+  renderBudget();
+}
+function addToGoal(i) {
+  const v = prompt('How much did you add to "' + data.goals[i].name + '"?');
+  const amt = parseFloat(v);
+  if (!amt) return;
+  data.goals[i].saved = round2(data.goals[i].saved + amt);
+  updateRow(TABS2.goals, i, goalRow(data.goals[i]));
+  renderBudget();
+}
+function deleteGoal(i) {
+  if (!confirm('Delete this goal?')) return;
+  data.goals.splice(i, 1);
+  deleteSheetRow(TABS2.goals, i);
+  renderBudget();
+}
+
+/* ============================================================
+   BANK SYNC (Worker + Plaid)
+   ============================================================ */
+const PLAID_IGNORE = '(ignore)';
+const PLAID_SLOT_LIMIT = 10;
+const bank = { status: 'off', isAdmin: false, items: [], slots: null, pending: [], mode: 'review', activity: null, busy: false, errorMsg: '' };
+
+function resetBankState() {
+  Object.assign(bank, { status: 'off', isAdmin: false, items: [], slots: null, pending: [], mode: 'review', activity: null, busy: false, errorMsg: '' });
+  ui.queueEdits = {};
+  ui.queueSelected = new Set();
+}
+
+async function wFetch(path, opts) {
+  opts = opts || {};
+  await ensureToken();
+  const doFetch = () => fetch(WORKER_URL + path, {
+    method: opts.method || 'GET',
+    headers: Object.assign({ Authorization: 'Bearer ' + accessToken }, opts.body ? { 'Content-Type': 'application/json' } : {}),
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  let res = await doFetch();
+  if (res.status === 401) {
+    tokenExpiresAt = 0;
+    await ensureToken();
+    res = await doFetch();
+  }
+  let body = null;
+  try { body = await res.json(); } catch (e) {}
+  if (!res.ok) {
+    const err = new Error((body && (body.message || body.error)) || ('Request failed: ' + res.status));
+    err.status = res.status;
+    err.body = body || {};
+    throw err;
+  }
+  return body;
+}
+
+async function initBankSync() {
+  if (mode !== 'google') { bank.status = 'off'; renderBankSync(); return; }
+  bank.status = 'loading';
+  renderBankSync();
+  try {
+    const me = await wFetch('/api/me');
+    bank.isAdmin = !!me.isAdmin;
+    bank.status = 'enabled';
+    await refreshBankData();
+    if (bank.isAdmin) loadAdminActivity();
+    await processQueue();
+  } catch (e) {
+    if (e.status === 403) bank.status = 'not_allowed';
+    else { bank.status = 'error'; bank.errorMsg = e.message; }
+  }
+  renderBankSync();
+  updateQueueBadges();
+  if (ui.wiz && ui.wiz.step === 5 && document.getElementById('wizard-modal').classList.contains('open')) renderWizard();
+}
+
+async function refreshBankData() {
+  const [items, slots, pend] = await Promise.all([
+    wFetch('/api/plaid/items'), wFetch('/api/plaid/slots'), wFetch('/api/plaid/pending')
+  ]);
+  bank.items = items.items || [];
+  bank.slots = slots;
+  bank.pending = pend.pending || [];
+  bank.mode = pend.mode === 'auto' ? 'auto' : 'review';
+  if (getMeta('PlaidMode') !== bank.mode) setMeta('PlaidMode', bank.mode);
+}
+
+async function loadAdminActivity() {
+  try {
+    const r = await wFetch('/api/admin/activity');
+    bank.activity = r.users || [];
+  } catch (e) { bank.activity = null; }
+  renderActivity();
+}
+
+function renderActivity() {
+  const block = document.getElementById('admin-activity-block');
+  if (!bank.isAdmin) { block.style.display = 'none'; return; }
+  block.style.display = 'block';
+  const body = document.getElementById('admin-activity-body');
+  if (!bank.activity) { body.innerHTML = '<div class="empty-state">Loading...</div>'; return; }
+  body.innerHTML = bank.activity.map(u => `
+    <div class="list-row">
+      <div class="list-row-left"><div class="list-row-name">${esc(u.email)}</div></div>
+      <div style="font-size:12px;color:var(--muted);">${u.last_seen ? 'Last active ' + esc(new Date(u.last_seen).toLocaleString()) : 'Never signed in'}</div>
+    </div>`).join('') || '<div class="empty-state">No users.</div>';
+}
+
+function fmtWhen(iso) {
+  if (!iso) return 'never';
+  const d = new Date(iso);
+  return isNaN(d) ? 'never' : d.toLocaleString();
+}
+
+function appAccountFor(plaidAccountId) {
+  const m = data.plaidMap.find(x => x.plaidAccountId === plaidAccountId);
+  return m ? m.appAccount : null;
+}
+
+function renderBankSync() {
+  const el = document.getElementById('bank-sync-body');
+  if (!el) return;
+  if (bank.status === 'off') {
+    el.innerHTML = '<div style="font-weight:500;margin-bottom:4px;">Plaid</div><div style="font-size:12px;color:var(--muted);">Sign in with Google to connect your bank.</div>';
+    return;
+  }
+  if (bank.status === 'loading') {
+    el.innerHTML = '<div style="font-size:13px;color:var(--muted);">Checking bank sync...</div>';
+    return;
+  }
+  if (bank.status === 'not_allowed') {
+    el.innerHTML = '<div style="font-weight:500;margin-bottom:4px;">Bank sync is not enabled for this account.</div><div style="font-size:12px;color:var(--muted);">Everything else works as usual with your Google Sheet. Ask the app owner to add your email if you want bank sync.</div>';
+    return;
+  }
+  if (bank.status === 'error') {
+    el.innerHTML = `<div style="font-weight:500;margin-bottom:4px;">Could not reach bank sync</div><div style="font-size:12px;color:var(--muted);margin-bottom:12px;">${esc(bank.errorMsg)}</div><button class="btn btn-secondary btn-sm" onclick="initBankSync()">Try again</button>`;
+    return;
+  }
+  const used = bank.slots ? bank.slots.used : '?';
+  const limit = bank.slots ? bank.slots.limit : PLAID_SLOT_LIMIT;
+  const count = queueCount();
+  const items = bank.items.map(item => {
+    const err = item.last_error;
+    const needsLogin = err && /ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT/.test(err.code || '');
+    const status = item.last_sync_ok === false
+      ? `<span class="status-err">Last sync failed${err && err.code ? ' (' + esc(err.code) + ')' : ''}: ${esc(err ? err.message : '')}</span>`
+      : `<span class="status-ok">OK</span>`;
+    const accts = (item.accounts || []).map(a => {
+      const app = appAccountFor(a.account_id);
+      const label = app === PLAID_IGNORE ? 'Ignored' : (app && accountExists(app) ? 'Goes to ' + esc(app) : '<span class="status-err">Not matched</span>');
+      const canBal = app && app !== PLAID_IGNORE && accountExists(app);
+      return `<div class="bank-acct-row">
+        <div>${esc(a.name)}${a.mask ? ' <span style="color:var(--muted);">...' + esc(a.mask) + '</span>' : ''}</div>
+        <div style="display:flex;align-items:center;gap:8px;"><span style="color:var(--muted);">${label}</span>${canBal ? `<button class="chip-btn" onclick="useBankBalance('${esc(item.item_id)}','${esc(a.account_id)}')">Use bank balance</button>` : ''}</div>
+      </div>`;
+    }).join('');
+    return `<div class="bank-item">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:500;">${esc(item.nickname)}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;">Last sync ${esc(fmtWhen(item.last_sync_at))}. ${status}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${needsLogin ? `<button class="btn btn-primary btn-sm" onclick="reconnectBank('${esc(item.item_id)}')">Reconnect</button>` : ''}
+          <button class="btn btn-secondary btn-sm" onclick="openPlaidMap('${esc(item.item_id)}')">Match accounts</button>
+          <button class="btn btn-danger btn-sm" onclick="removeBank('${esc(item.item_id)}')">Remove</button>
+        </div>
+      </div>
+      <div style="margin-top:8px;">${accts}</div>
+    </div>`;
+  }).join('');
+  el.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+      <div>
+        <div style="font-weight:500;margin-bottom:4px;">Bank connections used: ${used} of ${limit}</div>
+        <div style="font-size:12px;color:var(--muted);">Shared by everyone using this app. Removing a bank does not free up a connection.</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" onclick="connectPlaid()">Connect with Plaid</button>
+        <button class="btn btn-secondary btn-sm" onclick="syncNow()" ${bank.busy ? 'disabled' : ''}>${bank.busy ? 'Syncing...' : 'Sync now'}</button>
+      </div>
+    </div>
+    <div class="toggle-row" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
+      <div>
+        <div style="font-weight:500;">New transactions</div>
+        <div class="toggle-sub">${bank.mode === 'auto' ? 'Added to your Register automatically when you open the app. Possible duplicates and unmatched accounts still wait for review.' : 'Wait in the review queue until you approve them.'}</div>
+      </div>
+      <select class="mini-select" onchange="setPlaidMode(this.value)">
+        <option value="review" ${bank.mode === 'review' ? 'selected' : ''}>Review each one</option>
+        <option value="auto" ${bank.mode === 'auto' ? 'selected' : ''}>Add automatically</option>
+      </select>
+    </div>
+    <div class="toggle-row">
+      <div>
+        <div style="font-weight:500;">Review queue</div>
+        <div class="toggle-sub">${count ? count + ' waiting for you.' : 'Nothing waiting.'}</div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="showScreen('queue')">Review${count ? `<span class="count-badge" style="background:#fff;color:var(--accent);">${count}</span>` : ''}</button>
+    </div>
+    ${items || '<div class="bank-item" style="font-size:12px;color:var(--muted);">No banks connected yet.</div>'}`;
+}
+
+function plaidReady() { return typeof Plaid !== 'undefined' && Plaid && typeof Plaid.create === 'function'; }
+
+async function connectPlaid() {
+  if (mode !== 'google') { toast('Sign in with Google to connect a bank.', 'error'); return; }
+  if (bank.status !== 'enabled') { toast('Bank sync is not enabled for this account.', 'error'); return; }
+  if (!plaidReady()) { toast('Plaid did not load. Check your connection and reload.', 'error'); return; }
+  let slots;
+  try { slots = await wFetch('/api/plaid/slots'); bank.slots = slots; }
+  catch (e) { toast('Could not check bank connections: ' + e.message, 'error'); return; }
+  const left = slots.limit - slots.used;
+  if (left <= 0) { alert('All ' + slots.limit + ' bank connections have been used. A new bank cannot be added on this plan.'); return; }
+  const base = 'Connecting a bank uses 1 of the ' + slots.limit + ' bank connections this app gets, and it is used for good. Removing a bank later does NOT give the connection back.';
+  const msg = left < 3
+    ? 'Warning: only ' + left + ' bank connection' + (left === 1 ? '' : 's') + ' left (' + slots.used + ' of ' + slots.limit + ' used).\n\n' + base + '\n\nContinue?'
+    : base + '\n\n' + slots.used + ' of ' + slots.limit + ' used so far. Continue?';
+  if (!confirm(msg)) return;
+  let lt;
+  try { lt = await wFetch('/api/plaid/link-token', { method: 'POST' }); }
+  catch (e) { toast('Could not start Plaid: ' + e.message, 'error'); return; }
+  Plaid.create({
+    token: lt.link_token,
+    onSuccess: async (public_token, metadata) => {
+      toast('Saving your bank connection...');
+      try {
+        const nickname = (metadata && metadata.institution && metadata.institution.name) || 'Linked bank';
+        const ex = await wFetch('/api/plaid/exchange', { method: 'POST', body: { public_token, nickname } });
+        await refreshBankData();
+        renderBankSync();
+        openPlaidMap(ex.item_id);
+      } catch (e) {
+        toast('Could not save the bank connection: ' + e.message, 'error');
+      }
+    },
+    onExit: (err) => { if (err) toast('Plaid closed: ' + (err.display_message || err.error_message || 'cancelled'), 'error'); }
+  }).open();
+}
+
+async function reconnectBank(itemId) {
+  if (!plaidReady()) { toast('Plaid did not load. Check your connection and reload.', 'error'); return; }
+  let lt;
+  try { lt = await wFetch('/api/plaid/items/' + encodeURIComponent(itemId) + '/link-token', { method: 'POST' }); }
+  catch (e) { toast('Could not start reconnect: ' + e.message, 'error'); return; }
+  Plaid.create({
+    token: lt.link_token,
+    onSuccess: async () => { toast('Reconnected. Syncing now...'); await syncNow(); },
+    onExit: (err) => { if (err) toast('Reconnect closed: ' + (err.display_message || err.error_message || 'cancelled'), 'error'); }
+  }).open();
+}
+
+async function removeBank(itemId) {
+  const item = bank.items.find(i => i.item_id === itemId);
+  if (!item) return;
+  const used = bank.slots ? bank.slots.used : '?';
+  const limit = bank.slots ? bank.slots.limit : PLAID_SLOT_LIMIT;
+  if (!confirm('Remove ' + item.nickname + '?\n\nBank sync stops for its accounts. Your app accounts and Register entries stay.\n\nThis does NOT give back a bank connection. You will still have used ' + used + ' of ' + limit + '.')) return;
+  try {
+    await wFetch('/api/plaid/items/' + encodeURIComponent(itemId), { method: 'DELETE' });
+  } catch (e) { toast('Could not remove the bank: ' + e.message, 'error'); return; }
+  const ids = new Set((item.accounts || []).map(a => a.account_id));
+  for (let i = data.plaidMap.length - 1; i >= 0; i--) {
+    if (ids.has(data.plaidMap[i].plaidAccountId)) { data.plaidMap.splice(i, 1); deleteSheetRow(TABS2.plaidMap, i); }
+  }
+  await refreshBankData().catch(() => {});
+  renderBankSync();
+  updateQueueBadges();
+  toast(item.nickname + ' removed.', 'success');
+}
+
+async function syncNow() {
+  if (bank.status !== 'enabled' || bank.busy) return;
+  bank.busy = true;
+  renderBankSync();
+  try {
+    const r = await wFetch('/api/plaid/sync', { method: 'POST' });
+    await refreshBankData();
+    const applied = await processQueue();
+    const results = r.results || [];
+    const fresh = results.reduce((s, x) => s + (x.queued || 0), 0);
+    const failed = results.filter(x => !x.ok).length;
+    let msg = fresh ? fresh + ' new transaction' + (fresh === 1 ? '' : 's') + ' from your bank.' : 'No new transactions.';
+    if (applied) msg += ' ' + applied + ' added automatically.';
+    if (failed) msg += ' ' + failed + ' bank' + (failed === 1 ? '' : 's') + ' failed to sync, see Settings.';
+    toast(msg, failed ? 'error' : 'success');
+  } catch (e) {
+    toast('Sync failed: ' + e.message, 'error');
+  } finally {
+    bank.busy = false;
+    renderBankSync();
+    updateQueueBadges();
+    if (document.getElementById('screen-queue').classList.contains('active')) renderQueue();
+  }
+}
+
+async function setPlaidMode(m) {
+  m = m === 'auto' ? 'auto' : 'review';
+  try { await wFetch('/api/plaid/mode', { method: 'POST', body: { mode: m } }); }
+  catch (e) { toast('Could not change the mode: ' + e.message, 'error'); renderBankSync(); return; }
+  bank.mode = m;
+  setMeta('PlaidMode', m);
+  const applied = await processQueue();
+  renderBankSync();
+  updateQueueBadges();
+  toast(m === 'auto' ? 'New bank transactions will be added automatically.' + (applied ? ' Added ' + applied + ' now.' : '') : 'New bank transactions will wait for your review.', 'success');
+}
+
+async function useBankBalance(itemId, accountId) {
+  const app = appAccountFor(accountId);
+  if (!app || !accountExists(app)) return;
+  await setBalancesFromBank(itemId, [{ account_id: accountId, app }], true);
+}
+
+// Live balance lookups are a paid Plaid call, so they only happen when the
+// user asks for them here, never in the background.
+async function setBalancesFromBank(itemId, list, ask) {
+  let res;
+  try { res = await wFetch('/api/plaid/items/' + encodeURIComponent(itemId) + '/balances'); }
+  catch (e) { toast('Could not get balances from the bank: ' + e.message, 'error'); return; }
+  let changed = 0;
+  for (const { account_id, app } of list) {
+    const b = (res.accounts || []).find(a => a.account_id === account_id);
+    if (!b || b.current === null || b.current === undefined) continue;
+    const value = round2((b.type === 'credit' || b.type === 'loan') ? -b.current : b.current);
+    const i = data.accounts.findIndex(a => a.name === app);
+    if (i < 0) continue;
+    if (ask && !confirm('Set ' + app + ' to the bank\'s current balance of ' + fmt(value) + '? (It is ' + fmt(data.accounts[i].balance) + ' in the app now.)')) continue;
+    data.accounts[i].balance = value;
+    updateRow(TABS2.accounts, i, [data.accounts[i].name, value, data.accounts[i].color]);
+    changed++;
+  }
+  if (changed) { renderAll(); toast('Balance updated from the bank.', 'success'); }
+}
+
+/* ---- Account mapping modal ---- */
+let plaidMapCtx = null;
+function openPlaidMap(itemId) {
+  const item = bank.items.find(i => i.item_id === itemId);
+  if (!item) return;
+  plaidMapCtx = {
+    itemId,
+    rows: (item.accounts || []).map(a => {
+      const existing = appAccountFor(a.account_id);
+      let choice;
+      if (existing === PLAID_IGNORE) choice = '__ignore__';
+      else if (existing && accountExists(existing)) choice = existing;
+      else {
+        const guess = data.accounts.find(x => namesSimilar(x.name, a.name));
+        choice = guess ? guess.name : '__new__';
+      }
+      return { account_id: a.account_id, name: a.name, mask: a.mask, type: a.type, choice, setBalance: !existing };
+    })
+  };
+  document.getElementById('plaid-map-sub').textContent = 'For each account at ' + item.nickname + ', pick the app account it belongs to, make a new one, or ignore it.';
+  renderPlaidMap();
+  document.getElementById('plaid-map-modal').classList.add('open');
+}
+function renderPlaidMap() {
+  const opts = data.accounts.map(a => `<option value="${esc(a.name)}">Match to ${esc(a.name)}</option>`).join('');
+  document.getElementById('plaid-map-list').innerHTML = plaidMapCtx.rows.map((r, i) => `
+    <div class="form-card" style="padding:16px;margin-bottom:12px;">
+      <div style="font-weight:500;margin-bottom:8px;">${esc(r.name)}${r.mask ? ' <span style="color:var(--muted);font-weight:400;">...' + esc(r.mask) + '</span>' : ''}</div>
+      <select onchange="plaidMapCtx.rows[${i}].choice=this.value;renderPlaidMap();" style="margin-bottom:10px;">
+        ${opts}
+        <option value="__new__">Create a new app account</option>
+        <option value="__ignore__">Ignore this account</option>
+      </select>
+      ${r.choice === '__ignore__' ? '<div style="font-size:12px;color:var(--muted);">Transactions from this account will be skipped.</div>' : `
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:12px;cursor:pointer;">
+        <input type="checkbox" ${r.setBalance ? 'checked' : ''} onchange="plaidMapCtx.rows[${i}].setBalance=this.checked" />
+        Set the app balance from the bank's current balance
+      </label>`}
+    </div>`).join('');
+  document.querySelectorAll('#plaid-map-list select').forEach((sel, i) => { sel.value = plaidMapCtx.rows[i].choice; });
+}
+function closePlaidMap() {
+  document.getElementById('plaid-map-modal').classList.remove('open');
+  plaidMapCtx = null;
+}
+function upsertPlaidMap(plaidAccountId, appAccount) {
+  const i = data.plaidMap.findIndex(m => m.plaidAccountId === plaidAccountId);
+  if (i >= 0) {
+    data.plaidMap[i].appAccount = appAccount;
+    updateRow(TABS2.plaidMap, i, [plaidAccountId, appAccount]);
+  } else {
+    data.plaidMap.push({ plaidAccountId, appAccount });
+    appendRow(TABS2.plaidMap, [plaidAccountId, appAccount]);
+  }
+}
+async function savePlaidMapping() {
+  const ctx = plaidMapCtx;
+  if (!ctx) return;
+  const wantBalance = [];
+  for (const r of ctx.rows) {
+    let app = r.choice;
+    if (app === '__new__') {
+      const acc = { name: uniqueAccountName(r.name), balance: 0, color: ACCOUNT_COLORS[data.accounts.length % ACCOUNT_COLORS.length] };
+      data.accounts.push(acc);
+      appendRow(TABS2.accounts, [acc.name, acc.balance, acc.color]);
+      app = acc.name;
+    }
+    const value = app === '__ignore__' ? PLAID_IGNORE : app;
+    upsertPlaidMap(r.account_id, value);
+    if (value !== PLAID_IGNORE && r.setBalance) wantBalance.push({ account_id: r.account_id, app: value });
+  }
+  closePlaidMap();
+  renderAll();
+  if (wantBalance.length) await setBalancesFromBank(ctx.itemId, wantBalance, false);
+  await processQueue();
+  renderBankSync();
+  updateQueueBadges();
+  if (ui.wiz && document.getElementById('wizard-modal').classList.contains('open')) renderWizard();
+  toast('Bank accounts matched.', 'success');
+}
+
+/* ---- Turning bank transactions into Register entries ---- */
+const PFC_RULES = [
+  ['FOOD_AND_DRINK_FAST_FOOD', ['Dining Out', 'Food']],
+  ['FOOD_AND_DRINK_RESTAURANT', ['Dining Out', 'Food']],
+  ['FOOD_AND_DRINK_COFFEE', ['Dining Out', 'Food']],
+  ['FOOD_AND_DRINK_GROCERIES', ['Groceries', 'Food']],
+  ['FOOD_AND_DRINK', ['Food', 'Dining Out']],
+  ['TRANSPORTATION_GAS', ['Gas', 'Auto']],
+  ['TRANSPORTATION', ['Auto']],
+  ['RENT_AND_UTILITIES_RENT', ['Housing', 'Utilities']],
+  ['RENT_AND_UTILITIES', ['Utilities', 'Housing']],
+  ['ENTERTAINMENT', ['Entertainment']],
+  ['MEDICAL', ['Health']],
+  ['PERSONAL_CARE', ['Personal Care']],
+  ['GENERAL_MERCHANDISE', ['Shopping']],
+  ['GENERAL_SERVICES_AUTOMOTIVE', ['Auto']],
+  ['HOME_IMPROVEMENT', ['Housing', 'Shopping']],
+  ['LOAN_PAYMENTS', ['Debt']],
+  ['BANK_FEES', ['Other']]
+];
+function mapPlaidCategory(code) {
+  code = String(code || '');
+  for (const [prefix, cands] of PFC_RULES) {
+    if (code.startsWith(prefix)) {
+      for (const c of cands) { const found = findCategoryName(c); if (found) return found; }
+      return '';
+    }
+  }
+  return '';
+}
+function merchantRuleFor(merchant) {
+  const n = normName(merchant);
+  return n ? data.merchantRules.find(r => normName(r.merchant) === n) : null;
+}
+function categoryFor(p) {
+  const rule = merchantRuleFor(p.merchant || p.name);
+  if (rule) return rule.category;
+  return mapPlaidCategory(p.pfc_detailed || p.category || p.pfc_primary);
+}
+function saveMerchantRule(merchant, category) {
+  if (!normName(merchant)) return;
+  const n = normName(merchant);
+  const i = data.merchantRules.findIndex(r => normName(r.merchant) === n);
+  if (i >= 0) {
+    data.merchantRules[i].category = category;
+    updateRow(TABS2.merchantRules, i, [data.merchantRules[i].merchant, category]);
+  } else {
+    data.merchantRules.push({ merchant, category });
+    appendRow(TABS2.merchantRules, [merchant, category]);
+  }
+}
+function isRoundUp(p) { return /round\s*-?\s*ups?\b/i.test((p.name || '') + ' ' + (p.merchant || '')); }
+function isTransferCategory(p) { return /^TRANSFER_(IN|OUT)/.test(p.pfc_primary || p.pfc_detailed || p.category || ''); }
+
+// Groups the raw queue into proposals: round-ups per day, transfer pairs
+// between the user's own linked accounts, and single expenses/deposits.
+function buildProposals(pending) {
+  const props = [];
+  const ignoredIds = [];
+  const items = [];
+  for (const p of pending || []) {
+    const app = appAccountFor(p.account_id);
+    if (app === PLAID_IGNORE || !Number(p.amount)) { ignoredIds.push(p.id); continue; }
+    items.push(Object.assign({}, p, { amount: Number(p.amount), app: app && accountExists(app) ? app : '' }));
+  }
+  const used = new Set();
+
+  const days = {};
+  items.filter(isRoundUp).forEach(p => { (days[p.date] = days[p.date] || []).push(p); });
+  Object.keys(days).forEach(date => {
+    const list = days[date];
+    const outs = list.filter(p => p.amount > 0), ins = list.filter(p => p.amount < 0);
+    const amount = round2(outs.length ? sum(outs, p => p.amount) : sum(ins, p => -p.amount));
+    props.push({
+      key: 'ru:' + date, kind: 'transfer', roundup: true, ids: list.map(p => p.id), date,
+      desc: 'Round-ups to savings', merchant: 'Round Up', amount,
+      from: outs.length ? outs[0].app : '', to: ins.length ? ins[0].app : '', count: list.length
+    });
+    list.forEach(p => used.add(p.id));
+  });
+
+  for (const a of items) {
+    if (used.has(a.id) || !isTransferCategory(a)) continue;
+    const b = items.find(x => x.id !== a.id && !used.has(x.id) && x.account_id !== a.account_id &&
+      Math.abs(x.amount + a.amount) < 0.005 && dayDiff(x.date, a.date) <= 3);
+    if (!b) continue;
+    const out = a.amount > 0 ? a : b, inn = out === a ? b : a;
+    props.push({
+      key: 'tr:' + out.id, kind: 'transfer', ids: [out.id, inn.id], date: out.date,
+      desc: 'Transfer', merchant: out.merchant || out.name, amount: round2(out.amount), from: out.app, to: inn.app
+    });
+    used.add(a.id); used.add(b.id);
+  }
+
+  for (const p of items) {
+    if (used.has(p.id)) continue;
+    props.push({
+      key: p.id, kind: p.amount > 0 ? 'expense' : 'deposit', ids: [p.id], date: p.date,
+      desc: p.merchant || p.name || 'Bank transaction', merchant: p.merchant || p.name || '',
+      amount: round2(Math.abs(p.amount)), account: p.app, category: categoryFor(p),
+      transferWaiting: isTransferCategory(p) && dayDiff(p.date, localToday()) < 3
+    });
+  }
+
+  for (const pr of props) {
+    const e = ui.queueEdits[pr.key];
+    if (e) Object.keys(e).forEach(k => { pr[k] = e[k]; });
+  }
+
+  // Possible duplicates of entries typed in by hand (same account, amount, within 3 days).
+  const usedManual = new Set();
+  const manual = data.transactions.filter(t => t.source !== 'Bank sync');
+  for (const pr of props) {
+    const hit = manual.find(t => !usedManual.has(t) && Math.abs(t.amount - pr.amount) < 0.005 && dayDiff(t.date, pr.date) <= 3 && (
+      pr.kind === 'transfer'
+        ? t.type === 'transfer' && ((pr.from && t.account === pr.from) || (pr.to && t.account === pr.to))
+        : t.type === pr.kind && pr.account && t.account === pr.account));
+    if (hit) { pr.duplicate = hit; usedManual.add(hit); }
+  }
+  props.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return { props, ignoredIds };
+}
+
+function canApprove(p) { return p.kind === 'transfer' ? !!(p.from || p.to) : !!p.account; }
+
+function matchRecurringPaid(t) {
+  const mk = String(t.date).slice(0, 7);
+  const i = data.recurring.findIndex(r => r.paidMonth !== mk && r.amount > 0 &&
+    Math.abs(t.amount - r.amount) <= r.amount * 0.10 && namesSimilar(r.name, t.desc));
+  if (i < 0) return null;
+  const r = data.recurring[i];
+  r.paidMonth = mk;
+  updateRow(TABS2.recurring, i, [r.name, r.amount, r.day, r.account, r.category, r.freq, r.paidMonth]);
+  return r;
+}
+
+function applyProposal(p) {
+  const source = 'Bank sync';
+  if (p.kind === 'transfer') {
+    let desc = p.roundup && p.count > 1 ? p.desc + ' (' + p.count + ')' : p.desc;
+    if (p.from && p.to) desc += ' (to ' + p.to + ')';
+    else if (!p.from && p.to) desc += ' (into ' + p.to + ')';
+    const t = { date: p.date, type: 'transfer', desc, amount: p.amount, account: p.from || p.to, category: '', source };
+    data.transactions.push(t);
+    appendRow(TABS2.register, txnRow(t));
+    if (p.from) adjustBalance(p.from, -p.amount);
+    if (p.to) adjustBalance(p.to, p.amount);
+    return;
+  }
+  const t = { date: p.date, type: p.kind, desc: p.desc, amount: p.amount, account: p.account, category: p.category || '', source };
+  data.transactions.push(t);
+  appendRow(TABS2.register, txnRow(t));
+  adjustBalance(p.account, p.kind === 'deposit' ? p.amount : -p.amount);
+  if (p.kind === 'expense') matchRecurringPaid(t);
+}
+
+// Tells the Worker first, then writes locally, so a transaction can never be
+// added to the Register twice.
+async function resolveProposals(list, approve) {
+  const chosen = approve ? list.filter(canApprove) : list;
+  const ids = chosen.flatMap(p => p.ids);
+  if (!ids.length) return 0;
+  await wFetch('/api/plaid/pending/resolve', { method: 'POST', body: { ids } });
+  const idSet = new Set(ids);
+  bank.pending = bank.pending.filter(p => !idSet.has(p.id));
+  chosen.forEach(p => { delete ui.queueEdits[p.key]; ui.queueSelected.delete(p.key); });
+  if (approve) chosen.forEach(applyProposal);
+  return chosen.length;
+}
+
+// Drops transactions from ignored accounts and, in auto mode, applies
+// everything that is safe to apply. Returns how many were applied.
+async function processQueue() {
+  if (bank.status !== 'enabled' || !bank.pending.length) return 0;
+  const { props, ignoredIds } = buildProposals(bank.pending);
+  try {
+    if (ignoredIds.length) {
+      await wFetch('/api/plaid/pending/resolve', { method: 'POST', body: { ids: ignoredIds } });
+      const s = new Set(ignoredIds);
+      bank.pending = bank.pending.filter(p => !s.has(p.id));
+    }
+    if (bank.mode !== 'auto') return 0;
+    const safe = props.filter(p => canApprove(p) && !p.duplicate && !p.transferWaiting);
+    const n = await resolveProposals(safe, true);
+    if (n) renderAll();
+    return n;
+  } catch (e) {
+    toast('Could not process bank transactions: ' + e.message, 'error');
+    return 0;
+  }
+}
+
+function queueCount() { return bank.status === 'enabled' ? buildProposals(bank.pending).props.length : 0; }
+
+function updateQueueBadges() {
+  const n = queueCount();
+  const b = document.getElementById('settings-nav-badge');
+  b.textContent = n;
+  b.style.display = n ? 'inline-flex' : 'none';
+}
+
+function renderQueue() {
+  const tbody = document.getElementById('queue-tbody');
+  if (bank.status !== 'enabled') {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">${bank.status === 'not_allowed' ? 'Bank sync is not enabled for this account.' : 'Bank sync is not connected.'}</div></td></tr>`;
+    return;
+  }
+  const { props } = buildProposals(bank.pending);
+  ui.queueProps = props;
+  const keys = new Set(props.map(p => p.key));
+  ui.queueSelected.forEach(k => { if (!keys.has(k)) ui.queueSelected.delete(k); });
+  document.getElementById('queue-select-all').checked = props.length > 0 && ui.queueSelected.size === props.length;
+  if (!props.length) {
+    tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state">Nothing waiting for review.</div></td></tr>';
+    return;
+  }
+  const acctOpts = (sel, blank) => `<option value="">${blank}</option>` + data.accounts.map(a => `<option value="${esc(a.name)}" ${a.name === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+  const catOpts = sel => '<option value="">Uncategorized</option>' + data.categories.map(c => `<option value="${esc(c.name)}" ${c.name === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  tbody.innerHTML = props.map((p, i) => {
+    const badges = [];
+    if (p.roundup) badges.push(`<span class="badge recurring">Round-ups (${p.count})</span>`);
+    else if (p.kind === 'transfer') badges.push('<span class="badge recurring">Transfer</span>');
+    if (p.duplicate) badges.push(`<span class="badge overdue" title="${esc(p.duplicate.desc)} on ${esc(p.duplicate.date)}">Possible duplicate</span>`);
+    if (p.transferWaiting) badges.push('<span class="badge upcoming">Waiting for matching transfer</span>');
+    if (!canApprove(p)) badges.push('<span class="badge upcoming">Pick an account</span>');
+    const cls = p.kind === 'deposit' ? 'green' : (p.kind === 'expense' ? 'red' : '');
+    const sign = p.kind === 'deposit' ? '+' : (p.kind === 'expense' ? '-' : '');
+    const acctCell = p.kind === 'transfer'
+      ? `<select class="mini-select" onchange="setQueueEdit(${i},'from',this.value)">${acctOpts(p.from, 'Outside account')}</select> to <select class="mini-select" onchange="setQueueEdit(${i},'to',this.value)">${acctOpts(p.to, 'Outside account')}</select>`
+      : `<select class="mini-select" onchange="setQueueEdit(${i},'account',this.value)">${acctOpts(p.account, 'Choose account')}</select>`;
+    return `<tr>
+      <td><input type="checkbox" ${ui.queueSelected.has(p.key) ? 'checked' : ''} onchange="toggleQueueSelect(${i}, this.checked)" /></td>
+      <td>${esc(p.date)}</td>
+      <td style="white-space:normal;min-width:160px;">${esc(p.desc)}<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">${badges.join('')}</div>${p.duplicate ? `<div style="font-size:11px;color:var(--muted);margin-top:3px;">Matches "${esc(p.duplicate.desc)}" on ${esc(p.duplicate.date)}</div>` : ''}</td>
+      <td class="mono list-row-amount ${cls}">${sign}${fmt(p.amount)}</td>
+      <td>${acctCell}</td>
+      <td>${p.kind === 'transfer' ? '--' : `<select class="mini-select" onchange="setQueueCategory(${i}, this.value)">${catOpts(p.category)}</select>`}</td>
+      <td>
+        <button class="chip-btn" style="color:var(--accent2);" onclick="queueAction(${i}, true)">${p.duplicate ? 'Add anyway' : 'Approve'}</button>
+        <button class="chip-btn" onclick="queueAction(${i}, false)">Reject</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+function setQueueEdit(i, field, value) {
+  const p = ui.queueProps[i];
+  ui.queueEdits[p.key] = Object.assign({}, ui.queueEdits[p.key], { [field]: value });
+  renderQueue();
+}
+function setQueueCategory(i, value) {
+  const p = ui.queueProps[i];
+  saveMerchantRule(p.merchant, value);
+  const n = normName(p.merchant);
+  Object.keys(ui.queueEdits).forEach(k => { if (ui.queueEdits[k]) delete ui.queueEdits[k].category; });
+  renderQueue();
+  if (n) toast('Saved: ' + p.merchant + ' goes to ' + (value || 'Uncategorized') + ' from now on.', 'success');
+}
+function toggleQueueSelect(i, on) {
+  const k = ui.queueProps[i].key;
+  if (on) ui.queueSelected.add(k); else ui.queueSelected.delete(k);
+  document.getElementById('queue-select-all').checked = ui.queueSelected.size === ui.queueProps.length;
+}
+function queueSelectAll(on) {
+  ui.queueSelected = new Set(on ? ui.queueProps.map(p => p.key) : []);
+  renderQueue();
+}
+async function queueAction(i, approve) {
+  const p = ui.queueProps[i];
+  if (approve && !canApprove(p)) { toast('Pick an account first.', 'error'); return; }
+  try { await resolveProposals([p], approve); }
+  catch (e) { toast('Could not update the queue: ' + e.message, 'error'); return; }
+  renderAll();
+  renderQueue();
+  toast(approve ? 'Added to your Register.' : 'Rejected.', 'success');
+}
+async function bulkQueue(approve) {
+  const chosen = ui.queueProps.filter(p => ui.queueSelected.has(p.key));
+  if (!chosen.length) { toast('Select some transactions first.', 'error'); return; }
+  const blocked = approve ? chosen.filter(p => !canApprove(p)).length : 0;
+  if (!approve && !confirm('Reject ' + chosen.length + ' transaction' + (chosen.length === 1 ? '' : 's') + '? They will not come back.')) return;
+  let n;
+  try { n = await resolveProposals(chosen, approve); }
+  catch (e) { toast('Could not update the queue: ' + e.message, 'error'); return; }
+  renderAll();
+  renderQueue();
+  toast((approve ? 'Approved ' : 'Rejected ') + n + '.' + (blocked ? ' ' + blocked + ' still need an account.' : ''), 'success');
+}
+
+/* ============================================================
+   GUIDED SETUP WIZARD
+   ============================================================ */
+const WIZ_TOTAL = 11;
+const WIZ_STEPS = {
+  1: { title: 'Welcome', why: 'Your name just makes the app feel like yours.' },
+  2: { title: 'Your income', why: 'What comes in, and when, is the base of every budget.' },
+  3: { title: 'Tips', why: 'Cash tips are real money. Tracking them shows what you actually make.' },
+  4: { title: 'School', why: 'Grants and loans come in big chunks. Planning for them keeps a semester from running short.' },
+  5: { title: 'Bank accounts', why: 'Your balances show what you have to work with today.' },
+  6: { title: 'Bills', why: 'Bills come first. Knowing them shows what is left for everything else.' },
+  7: { title: 'Debts', why: 'Minimum payments are bills too, and seeing balances helps you plan to pay them off.' },
+  8: { title: 'Everyday spending', why: 'Day-to-day spending is where budgets usually leak. A monthly number for each keeps it in check.' },
+  9: { title: 'Savings', why: 'A little set aside each month adds up and covers surprises.' },
+  10: { title: 'Budget style', why: 'Pick the way of budgeting that fits how you think about money.' },
+  11: { title: 'Your plan', why: 'Here is how it all fits together each month.' }
+};
+const BILL_PRESETS = [
+  ['Rent', 'Housing'], ['Electric', 'Utilities'], ['Water/Sewer/Trash', 'Utilities'], ['Internet', 'Utilities'],
+  ['Phone', 'Utilities'], ['Car payment', 'Auto'], ['Car insurance', 'Auto'], ["Renter's insurance", 'Housing'],
+  ['Streaming', 'Subscriptions'], ['Music', 'Subscriptions'], ['Gym', 'Health'], ['Other', '']
+];
+
+function openWizard(step) {
+  toggleUserMenu(true);
+  ui.wiz = {
+    step: Math.min(Math.max(parseInt(step, 10) || 1, 1), WIZ_TOTAL),
+    hadAccounts: data.accounts.length > 0,
+    tipsYes: getMeta('EarnsTips') ? earnsTips() : null,
+    schoolYes: getMeta('SchoolName') ? true : null,
+    payoutsYes: data.payouts.length ? true : null,
+    billPick: null,
+    color: ACCOUNT_COLORS[data.accounts.length % ACCOUNT_COLORS.length],
+    style: getMeta('BudgetStyle') || null
+  };
+  setMeta('SetupProgress', String(ui.wiz.step));
+  renderWizard();
+  document.getElementById('wizard-modal').classList.add('open');
+}
+function wizGo(step) {
+  ui.wiz.step = step;
+  setMeta('SetupProgress', String(step));
+  renderWizard();
+  document.querySelector('#wizard-modal .modal-card').scrollTop = 0;
+}
+function wizNext() {
+  if (!wizSaveStep()) return;
+  if (ui.wiz.step >= WIZ_TOTAL) finishWizard(); else wizGo(ui.wiz.step + 1);
+}
+function wizSkip() { if (ui.wiz.step >= WIZ_TOTAL) finishWizard(); else wizGo(ui.wiz.step + 1); }
+function wizBack() { if (ui.wiz.step > 1) wizGo(ui.wiz.step - 1); }
+function closeWizard() {
+  document.getElementById('wizard-modal').classList.remove('open');
+  renderAll();
+  toast('Setup saved. You can pick up where you left off next time, or from Settings.');
+}
+function finishWizard() {
+  setMeta('SetupProgress', 'done');
+  if (!data.setupDate) { data.setupDate = localToday(); setMeta('SetupDate', data.setupDate); }
+  if (!data.categories.length) seedDefaultCategories();
+  document.getElementById('wizard-modal').classList.remove('open');
+  renderAll();
+  showScreen('budget');
+  toast('You are all set up.', 'success');
+}
+function wv(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
+function wizList(rows) { return rows.length ? '<div class="wiz-list">' + rows.join('') + '</div>' : ''; }
+function wizRow(label, right, onRemove) {
+  return `<div class="setup-account-row"><span style="flex:1;">${label}</span>${right ? `<span class="mono">${right}</span>` : ''}${onRemove ? `<button class="chip-btn" onclick="${onRemove}">&times;</button>` : ''}</div>`;
+}
+function yesNo(field, val) {
+  return `<div class="choice-row">
+    <button class="choice-btn ${val === true ? 'selected' : ''}" onclick="ui.wiz.${field}=true;renderWizard()">Yes</button>
+    <button class="choice-btn ${val === false ? 'selected' : ''}" onclick="ui.wiz.${field}=false;renderWizard()">No</button>
+  </div>`;
+}
+
+function renderWizard() {
+  const w = ui.wiz;
+  const st = WIZ_STEPS[w.step];
+  document.getElementById('wiz-step-label').textContent = 'Step ' + w.step + ' of ' + WIZ_TOTAL;
+  document.getElementById('wiz-progress-fill').style.width = Math.round(w.step / WIZ_TOTAL * 100) + '%';
+  document.getElementById('wiz-back').disabled = w.step === 1;
+  document.getElementById('wiz-next').textContent = w.step === WIZ_TOTAL ? 'Finish' : 'Next';
+  let body = `<div class="modal-title">${st.title}</div><div class="modal-sub">${st.why}</div>`;
+  body += (WIZ_RENDER[w.step] || (() => ''))();
+  // Keep anything already typed on this step when the step redraws (for
+  // example after tapping Yes or No), unless an item was just added.
+  const prev = {};
+  if (w.renderedStep === w.step && !w.clearForm) {
+    document.querySelectorAll('#wiz-body [id]').forEach(el => { if ('value' in el && el.value !== '') prev[el.id] = el.value; });
+  }
+  w.clearForm = false;
+  w.renderedStep = w.step;
+  document.getElementById('wiz-body').innerHTML = body;
+  Object.keys(prev).forEach(id => { const el = document.getElementById(id); if (el) el.value = prev[id]; });
+}
+
+const WIZ_RENDER = {
+  1: () => `<div class="form-group"><label>First name</label><input type="text" id="wz-first" value="${esc(getMeta('FirstName') || ui.givenName)}" placeholder="Your first name" /></div>`,
+
+  2: () => `<div class="wiz-note">If your pay changes week to week, use a typical paycheck, not your best one.</div>
+    ${wizList(data.directDeposits.map((d, i) => wizRow(esc(d.name) + ' <span style="color:var(--muted);">' + esc(d.freq) + (d.nextDate ? ', next ' + esc(d.nextDate) : '') + '</span>', fmt(d.amount), `wizRemove('directDeposits',${i})`)))}
+    <div class="form-grid">
+      <div class="form-group"><label>Employer</label><input type="text" id="wz-job" placeholder="Where you work" /></div>
+      <div class="form-group"><label>Pay frequency</label><select id="wz-freq"><option>Weekly</option><option selected>Biweekly</option><option>Twice a month</option><option>Monthly</option></select></div>
+      <div class="form-group"><label>Typical paycheck</label><input type="number" id="wz-pay" placeholder="0.00" step="0.01" /></div>
+      <div class="form-group"><label>Next payday</label><input type="date" id="wz-payday" /></div>
+    </div>
+    <button class="btn btn-secondary" style="width:100%;" onclick="wizAddJob()">Add job</button>`,
+
+  3: () => {
+    const w = ui.wiz;
+    let h = '<div style="font-weight:500;margin-bottom:10px;">Do you earn tips?</div>' + yesNo('tipsYes', w.tipsYes);
+    if (w.tipsYes) {
+      const def = getMeta('DefaultTipOut');
+      const jobs = data.directDeposits.map(d => d.name);
+      const cur = getMeta('TipEmployer') || jobs[0] || '';
+      h += `<div class="form-grid">
+        <div class="form-group"><label>Which job</label>
+          ${jobs.length ? `<select id="wz-tipjob">${jobs.map(j => `<option ${j === cur ? 'selected' : ''}>${esc(j)}</option>`).join('')}</select>` : `<input type="text" id="wz-tipjob" value="${esc(cur)}" placeholder="Employer" />`}
+        </div>
+        <div class="form-group"><label>Usual tip-out (optional)</label>
+          <div style="display:flex;gap:6px;"><input type="number" id="wz-tipout" step="0.01" value="${def ? esc(parseFloat(def) || '') : ''}" placeholder="0" />
+          <select id="wz-tipout-type" style="width:90px;"><option value="$">$</option><option value="%" ${String(def).endsWith('%') ? 'selected' : ''}>% sales</option></select></div>
+        </div>
+      </div>`;
+    }
+    return h;
+  },
+
+  4: () => {
+    const w = ui.wiz;
+    let h = '<div style="font-weight:500;margin-bottom:10px;">Are you in school?</div>' + yesNo('schoolYes', w.schoolYes);
+    if (w.schoolYes) {
+      h += `<div class="form-group" style="margin-bottom:18px;"><label>Where do you go to school?</label><input type="text" id="wz-school" value="${esc(getMeta('SchoolName'))}" placeholder="School name" /></div>
+        <div style="font-weight:500;margin-bottom:10px;">Will you receive any grant or loan payouts each semester?</div>` + yesNo('payoutsYes', w.payoutsYes);
+      if (w.payoutsYes) {
+        h += wizList(data.payouts.map((p, i) => wizRow(esc(p.type) + ' <span style="color:var(--muted);">around ' + esc(p.expectedDate || '?') + '</span>', fmt(p.amount), `wizRemove('payouts',${i})`))) + `
+          <div class="form-grid">
+            <div class="form-group"><label>Amount</label><input type="number" id="wz-po-amt" placeholder="0.00" step="0.01" /></div>
+            <div class="form-group"><label>Approximate date</label><input type="date" id="wz-po-date" /></div>
+            <div class="form-group"><label>Type</label><select id="wz-po-type"><option>Grant</option><option>Loan</option></select></div>
+          </div>
+          <button class="btn btn-secondary" style="width:100%;" onclick="wizAddPayout()">Add payout</button>`;
+      }
+    }
+    return h;
+  },
+
+  5: () => {
+    const w = ui.wiz;
+    const plaidLine = bank.status === 'enabled'
+      ? `<button class="btn btn-secondary" style="width:100%;margin-bottom:18px;" onclick="connectPlaid()">Connect with Plaid</button>`
+      : `<div style="font-size:12px;color:var(--muted);margin-bottom:18px;">${bank.status === 'loading' ? 'Checking bank sync...' : bank.status === 'not_allowed' ? 'Bank sync is not enabled for this account, so add accounts by hand.' : mode === 'google' ? 'Bank sync is not available right now. Add accounts by hand, or connect later from Settings.' : 'Sign in with Google to connect a bank. You can add accounts by hand here.'}</div>`;
+    const unassigned = data.directDeposits.map((d, i) => ({ d, i })).filter(x => !accountExists(x.d.account));
+    return `${plaidLine}
+      ${wizList(data.accounts.map((a, i) => wizRow(`<span class="color-swatch" style="display:inline-block;width:12px;height:12px;vertical-align:middle;margin-right:8px;background:${a.color};"></span>` + esc(a.name), fmt(a.balance), `wizRemove('accounts',${i})`)))}
+      <div class="form-grid">
+        <div class="form-group"><label>Account name</label><input type="text" id="wz-acc" placeholder="Checking, savings..." /></div>
+        <div class="form-group"><label>Balance</label><input type="number" id="wz-bal" placeholder="0.00" step="0.01" /></div>
+      </div>
+      <div class="form-group" style="margin-bottom:14px;"><label>Color</label><div class="color-row">${ACCOUNT_COLORS.map(c => `<div class="color-swatch ${c === w.color ? 'selected' : ''}" style="background:${c};" onclick="ui.wiz.color='${c}';renderWizard()"></div>`).join('')}</div></div>
+      <button class="btn btn-secondary" style="width:100%;" onclick="wizAddAccount()">Add account</button>
+      ${data.accounts.length && unassigned.length ? `<div style="font-weight:500;margin:20px 0 10px;">Where do your paychecks land?</div>` + unassigned.map(({ d, i }) => `
+        <div class="form-group" style="margin-bottom:10px;"><label>${esc(d.name)}</label>
+          <select onchange="wizSetPayAccount(${i}, this.value)"><option value="">Choose account</option>${data.accounts.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('')}</select>
+        </div>`).join('') : ''}`;
+  },
+
+  6: () => {
+    const w = ui.wiz;
+    const have = new Set(data.recurring.map(r => r.name.toLowerCase()));
+    let h = `<div class="choice-row">${BILL_PRESETS.map(([n], i) => `<button class="choice-btn ${w.billPick === i ? 'selected' : ''}" onclick="ui.wiz.billPick=${i};ui.wiz.clearForm=true;renderWizard()">${have.has(n.toLowerCase()) ? '&#10003; ' : ''}${esc(n)}</button>`).join('')}</div>`;
+    if (w.billPick !== null) {
+      const [n] = BILL_PRESETS[w.billPick];
+      h += `<div class="form-grid">
+        <div class="form-group"><label>Name</label><input type="text" id="wz-bill-name" value="${n === 'Other' ? '' : esc(n)}" placeholder="Bill name" /></div>
+        <div class="form-group"><label>Amount</label><input type="number" id="wz-bill-amt" placeholder="0.00" step="0.01" /></div>
+        <div class="form-group"><label>Due day</label><input type="number" id="wz-bill-day" placeholder="1-31" min="1" max="31" /></div>
+      </div>
+      <button class="btn btn-secondary" style="width:100%;margin-bottom:12px;" onclick="wizAddBill()">Add bill</button>`;
+    }
+    h += wizList(data.recurring.map((r, i) => wizRow(esc(r.name) + ` <span style="color:var(--muted);">due the ${r.day}${daySuffix(r.day)}</span>`, fmt(r.amount), `wizRemove('recurring',${i})`)));
+    return h;
+  },
+
+  7: () => `${wizList(data.debts.map((d, i) => wizRow(esc(d.name) + ` <span style="color:var(--muted);">min ${fmt(d.min)}, due the ${d.day}${daySuffix(d.day)}</span>`, fmt(d.balance), `wizRemove('debts',${i})`)))}
+    <div class="form-grid">
+      <div class="form-group"><label>Name</label><input type="text" id="wz-debt-name" placeholder="Credit card, car loan..." /></div>
+      <div class="form-group"><label>Balance</label><input type="number" id="wz-debt-bal" placeholder="0.00" step="0.01" /></div>
+      <div class="form-group"><label>Minimum payment</label><input type="number" id="wz-debt-min" placeholder="0.00" step="0.01" /></div>
+      <div class="form-group"><label>Due day</label><input type="number" id="wz-debt-day" placeholder="1-31" min="1" max="31" /></div>
+    </div>
+    <button class="btn btn-secondary" style="width:100%;" onclick="wizAddDebt()">Add debt</button>`,
+
+  8: () => {
+    if (!data.categories.length) seedDefaultCategories();
+    return `<div class="wiz-list">${data.categories.map((c, i) => `
+      <div class="setup-account-row">
+        <input type="text" value="${esc(c.name)}" style="flex:1;padding:6px 8px;" onchange="wizRenameCategory(${i}, this.value)" />
+        <input type="number" class="inline-input" step="0.01" value="${c.planned || ''}" placeholder="0.00" onchange="wizSetPlanned(${i}, this.value)" />
+        <button class="chip-btn" onclick="wizRemove('categories',${i})">&times;</button>
+      </div>`).join('')}</div>
+      <div style="display:flex;gap:8px;">
+        <input type="text" id="wz-cat-name" placeholder="New category" />
+        <input type="number" id="wz-cat-amt" class="inline-input" placeholder="0.00" step="0.01" />
+        <button class="btn btn-secondary" onclick="wizAddCategory()">Add</button>
+      </div>`;
+  },
+
+  9: () => `${wizList(data.goals.map((g, i) => wizRow(esc(g.name) + ` <span style="color:var(--muted);">${fmt(g.monthly)} a month</span>`, fmt(g.target), `wizRemove('goals',${i})`)))}
+    <div class="form-grid">
+      <div class="form-group"><label>Goal</label><input type="text" id="wz-goal-name" placeholder="Emergency fund, car..." /></div>
+      <div class="form-group"><label>Target amount</label><input type="number" id="wz-goal-target" placeholder="0.00" step="0.01" /></div>
+      <div class="form-group"><label>Monthly amount</label><input type="number" id="wz-goal-monthly" placeholder="0.00" step="0.01" /></div>
+    </div>
+    <button class="btn btn-secondary" style="width:100%;" onclick="wizAddGoal()">Add goal</button>`,
+
+  10: () => {
+    const cur = ui.wiz.style || (ui.wiz.hadAccounts ? 'plan' : 'zero');
+    ui.wiz.style = cur;
+    return `<div class="choice-card ${cur === 'zero' ? 'selected' : ''}" onclick="ui.wiz.style='zero';renderWizard()">
+        <div style="font-weight:500;margin-bottom:4px;">Zero-based</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.5;">Each month, give every dollar that came in a job until "Left to assign" hits $0. Good when income changes from week to week.</div>
+      </div>
+      <div class="choice-card ${cur === 'plan' ? 'selected' : ''}" onclick="ui.wiz.style='plan';renderWizard()">
+        <div style="font-weight:500;margin-bottom:4px;">Plan vs. actual</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.5;">Set a monthly plan for each category and watch spending against it. Good when income is steady.</div>
+      </div>`;
+  },
+
+  11: () => {
+    const income = monthIncome();
+    const bills = monthChargesTotal();
+    const mins = sum(data.debts, d => d.min);
+    const spend = sum(data.categories, c => c.planned);
+    const save = sum(data.goals, g => g.monthly);
+    const left = round2(income - bills - mins - spend - save);
+    let msg;
+    if (left < 0) {
+      const top = data.categories.filter(c => c.planned > 0).sort((a, b) => b.planned - a.planned).slice(0, 3);
+      msg = `<div class="form-card" style="border-color:var(--danger);padding:16px;"><div style="font-weight:500;color:var(--danger);margin-bottom:6px;">You are short ${fmt(-left)} a month.</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.6;">${top.length ? 'Your biggest flexible categories are ' + top.map(c => esc(c.name) + ' (' + fmt(c.planned) + ')').join(', ') + '. Trimming those is the easiest place to start.' : 'Lower a bill, a savings amount, or add income to close the gap.'}</div>
+        <button class="btn btn-secondary btn-sm" style="margin-top:12px;" onclick="wizGo(8)">Adjust spending</button></div>`;
+    } else if (left > 0) {
+      msg = `<div class="form-card" style="border-color:var(--accent2);padding:16px;"><div style="font-weight:500;color:var(--accent2);margin-bottom:6px;">You have ${fmt(left)} left over each month.</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.6;">Give it a job so it doesn't just disappear.</div>
+        <div style="display:flex;gap:8px;margin-top:12px;"><button class="btn btn-secondary btn-sm" onclick="wizGo(9)">Add to savings</button><button class="btn btn-secondary btn-sm" onclick="wizGo(8)">Add to spending</button></div></div>`;
+    } else {
+      msg = '<div class="form-card" style="padding:16px;"><div style="font-weight:500;">Every dollar has a job. Nice.</div></div>';
+    }
+    return `<table class="plan-table">
+      <tr><td>Monthly income</td><td>${fmt(income)}</td></tr>
+      <tr><td>Bills</td><td>-${fmt(bills)}</td></tr>
+      <tr><td>Debt minimums</td><td>-${fmt(mins)}</td></tr>
+      <tr><td>Everyday spending</td><td>-${fmt(spend)}</td></tr>
+      <tr><td>Savings</td><td>-${fmt(save)}</td></tr>
+      <tr class="total"><td>Left over</td><td style="color:${left < 0 ? 'var(--danger)' : 'var(--accent2)'};">${fmt(left)}</td></tr>
+    </table>${msg}`;
+  }
+};
+
+// Saves what is typed on the current step. Returns false to stay put.
+function wizSaveStep() {
+  const w = ui.wiz;
+  switch (w.step) {
+    case 1: { const n = wv('wz-first'); if (n) setMeta('FirstName', n); break; }
+    case 2: if (wv('wz-job') || wv('wz-pay')) return wizAddJob();
+      break;
+    case 3:
+      if (w.tipsYes === true) {
+        setMeta('EarnsTips', 'yes');
+        setMeta('TipEmployer', wv('wz-tipjob'));
+        const v = wv('wz-tipout');
+        setMeta('DefaultTipOut', v ? (document.getElementById('wz-tipout-type').value === '%' ? v + '%' : v) : '');
+      } else if (w.tipsYes === false) setMeta('EarnsTips', 'no');
+      break;
+    case 4:
+      if (w.schoolYes) {
+        setMeta('SchoolName', wv('wz-school'));
+        if (w.payoutsYes && wv('wz-po-amt')) return wizAddPayout();
+      }
+      break;
+    case 5: if (wv('wz-acc')) return wizAddAccount();
+      break;
+    case 6: if (w.billPick !== null && wv('wz-bill-amt')) return wizAddBill();
+      break;
+    case 7: if (wv('wz-debt-name')) return wizAddDebt();
+      break;
+    case 8: if (wv('wz-cat-name')) return wizAddCategory();
+      break;
+    case 9: if (wv('wz-goal-name')) return wizAddGoal();
+      break;
+    case 10: setMeta('BudgetStyle', w.style === 'plan' ? 'plan' : 'zero'); break;
+  }
+  return true;
+}
+
+function wizRemove(list, i) {
+  const tabs = { directDeposits: TABS2.directDeposits, payouts: TABS2.payouts, accounts: TABS2.accounts, recurring: TABS2.recurring, debts: TABS2.debts, categories: TABS2.categories, goals: TABS2.goals };
+  data[list].splice(i, 1);
+  deleteSheetRow(tabs[list], i);
+  renderWizard();
+}
+function wizAddJob() {
+  const name = wv('wz-job');
+  const amount = parseFloat(wv('wz-pay')) || 0;
+  if (!name || !amount) { toast('Enter the employer and a typical paycheck.', 'error'); return false; }
+  const d = { name, amount, account: data.accounts[0] ? data.accounts[0].name : '', freq: document.getElementById('wz-freq').value, nextDate: wv('wz-payday') };
+  data.directDeposits.push(d);
+  appendRow(TABS2.directDeposits, [d.name, d.amount, d.account, d.freq, d.nextDate]);
+  ui.wiz.clearForm = true;
+  renderWizard();
+  return true;
+}
+function wizAddPayout() {
+  const amount = parseFloat(wv('wz-po-amt')) || 0;
+  if (!amount) { toast('Enter the payout amount.', 'error'); return false; }
+  addPayout(document.getElementById('wz-po-type').value, amount, wv('wz-po-date'));
+  ui.wiz.clearForm = true;
+  renderWizard();
+  return true;
+}
+function wizAddAccount() {
+  const name = wv('wz-acc');
+  if (!name) { toast('Enter an account name first.', 'error'); return false; }
+  if (accountExists(name)) { toast('You already have an account with that name.', 'error'); return false; }
+  const a = { name, balance: parseFloat(wv('wz-bal')) || 0, color: ui.wiz.color };
+  data.accounts.push(a);
+  appendRow(TABS2.accounts, [a.name, a.balance, a.color]);
+  ui.wiz.color = ACCOUNT_COLORS[data.accounts.length % ACCOUNT_COLORS.length];
+  ui.wiz.clearForm = true;
+  renderWizard();
+  return true;
+}
+function wizSetPayAccount(i, account) {
+  const d = data.directDeposits[i];
+  d.account = account;
+  updateRow(TABS2.directDeposits, i, [d.name, d.amount, d.account, d.freq, d.nextDate]);
+}
+function wizAddBill() {
+  const preset = BILL_PRESETS[ui.wiz.billPick];
+  const name = wv('wz-bill-name') || preset[0];
+  const amount = parseFloat(wv('wz-bill-amt')) || 0;
+  if (!amount) { toast('Enter the bill amount.', 'error'); return false; }
+  const day = Math.min(31, Math.max(1, parseInt(wv('wz-bill-day'), 10) || 1));
+  const category = preset[1] ? ensureCategory(preset[1]) : '';
+  const r = { name, amount, day, account: data.accounts[0] ? data.accounts[0].name : '', category, freq: 'Monthly', paidMonth: '' };
+  data.recurring.push(r);
+  appendRow(TABS2.recurring, [r.name, r.amount, r.day, r.account, r.category, r.freq, r.paidMonth]);
+  ui.wiz.billPick = null;
+  ui.wiz.clearForm = true;
+  renderWizard();
+  return true;
+}
+function wizAddDebt() {
+  const name = wv('wz-debt-name');
+  if (!name) { toast('Enter a name first.', 'error'); return false; }
+  const d = { name, balance: parseFloat(wv('wz-debt-bal')) || 0, min: parseFloat(wv('wz-debt-min')) || 0, limit: 0, day: Math.min(31, Math.max(1, parseInt(wv('wz-debt-day'), 10) || 1)), status: '' };
+  data.debts.push(d);
+  appendRow(TABS2.debts, [d.name, d.balance, d.min, d.limit, d.day, d.status]);
+  ui.wiz.clearForm = true;
+  renderWizard();
+  return true;
+}
+function wizSetPlanned(i, v) {
+  const c = data.categories[i];
+  c.planned = round2(parseFloat(v) || 0);
+  updateRow(TABS2.categories, i, [c.name, c.planned, c.color]);
+}
+function wizRenameCategory(i, v) {
+  const name = String(v || '').trim();
+  const c = data.categories[i];
+  if (!name || name === c.name) return;
+  const old = c.name;
+  c.name = name;
+  updateRow(TABS2.categories, i, [c.name, c.planned, c.color]);
+  data.recurring.forEach((r, ri) => {
+    if (r.category === old) { r.category = name; updateRow(TABS2.recurring, ri, [r.name, r.amount, r.day, r.account, r.category, r.freq, r.paidMonth]); }
+  });
+}
+function wizAddCategory() {
+  const name = wv('wz-cat-name');
+  if (!name) return true;
+  if (findCategoryName(name)) { toast('That category already exists.', 'error'); return false; }
+  const c = { name, planned: parseFloat(wv('wz-cat-amt')) || 0, color: PIE_COLORS[data.categories.length % PIE_COLORS.length] };
+  data.categories.push(c);
+  appendRow(TABS2.categories, [c.name, c.planned, c.color]);
+  ui.wiz.clearForm = true;
+  renderWizard();
+  return true;
+}
+function wizAddGoal() {
+  const name = wv('wz-goal-name');
+  if (!name) { toast('Enter a goal name first.', 'error'); return false; }
+  addGoal(name, parseFloat(wv('wz-goal-target')) || 0, parseFloat(wv('wz-goal-monthly')) || 0);
+  ui.wiz.clearForm = true;
+  renderWizard();
+  return true;
 }
 
 /* CLOSE MENUS ON OUTSIDE CLICK */
