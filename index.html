@@ -8,7 +8,7 @@
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;800&display=swap');
 
 :root {
   --bg: #0f1117;
@@ -48,8 +48,9 @@ body { background: var(--bg); color: var(--text); font-family: var(--sans); min-
 /* AUTH */
 #auth-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 16px; }
 .auth-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 48px 40px; width: 380px; text-align: center; }
-.auth-logo { font-family: var(--mono); font-size: 11px; letter-spacing: 0.2em; color: var(--accent); text-transform: uppercase; margin-bottom: 24px; }
-.auth-title { font-size: 24px; font-weight: 600; margin-bottom: 8px; }
+.auth-logo { font-family: var(--mono); font-weight: 800; font-size: 40px; letter-spacing: 0.12em; color: var(--accent); text-transform: uppercase; margin-bottom: 24px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.auth-logo .version-badge { font-size: 14px; }
+.auth-title { font-family: var(--mono); font-size: 24px; font-weight: 800; margin-bottom: 8px; }
 .auth-sub { color: var(--muted); margin-bottom: 32px; font-size: 13px; line-height: 1.6; }
 .btn-google { display: flex; align-items: center; justify-content: center; gap: 12px; background: var(--accent); color: #fff; border: none; border-radius: 10px; padding: 14px 24px; font-family: var(--sans); font-size: 14px; font-weight: 500; cursor: pointer; width: 100%; transition: opacity 0.15s; margin-bottom: 12px; }
 .btn-google:hover { opacity: 0.88; }
@@ -58,8 +59,9 @@ body { background: var(--bg); color: var(--text); font-family: var(--sans); min-
 
 /* APP SHELL */
 #app { display: none; flex-direction: column; min-height: 100vh; }
-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; align-items: center; justify-content: space-between; height: 56px; position: sticky; top: 0; z-index: 100; }
-.header-brand { font-family: var(--mono); font-size: 22px; letter-spacing: 0.2em; color: var(--accent); text-transform: uppercase; }
+header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; align-items: center; justify-content: space-between; height: 64px; position: sticky; top: 0; z-index: 100; }
+.header-brand { font-family: var(--mono); font-weight: 800; font-size: 32px; letter-spacing: 0.12em; color: var(--accent); text-transform: uppercase; display: flex; align-items: center; gap: 12px; }
+.version-badge { font-family: var(--mono); font-weight: 800; font-size: 14px; letter-spacing: normal; text-transform: none; background: var(--accent2); color: var(--bg); padding: 3px 10px; border-radius: 6px; line-height: 1.3; }
 .header-user { display: flex; align-items: center; gap: 10px; cursor: pointer; position: relative; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #fff; }
 .user-menu { position: absolute; top: 44px; right: 0; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 8px; min-width: 180px; display: none; }
@@ -84,7 +86,7 @@ main { padding: 28px 24px; max-width: 960px; margin: 0 auto; width: 100%; }
 .cards-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
 .card-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 10px; }
-.card-value { font-family: var(--mono); font-size: 22px; font-weight: 500; color: var(--text); }
+.card-value { font-family: var(--mono); font-size: 26px; font-weight: 800; color: var(--text); }
 .card-value.green { color: var(--accent2); }
 .card-value.warn { color: var(--warn); }
 .card-value.red { color: var(--danger); }
@@ -95,7 +97,7 @@ main { padding: 28px 24px; max-width: 960px; margin: 0 auto; width: 100%; }
 .account-chip { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; min-width: 160px; }
 .account-chip .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .account-chip .name { font-size: 12px; color: var(--muted); }
-.account-chip .bal { font-family: var(--mono); font-size: 15px; font-weight: 500; }
+.account-chip .bal { font-family: var(--mono); font-size: 15px; font-weight: 800; }
 
 .upcoming-list { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 28px; }
 .list-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--border); font-size: 13px; gap: 12px; }
@@ -226,7 +228,17 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
   .nav-tab { padding: 12px 14px; font-size: 13px; }
   .form-grid { grid-template-columns: 1fr; }
   #category-card-grid, #zb-category-grid { grid-template-columns: repeat(2, 1fr) !important; }
+  .header-brand { font-size: 24px; }
+  .version-badge { font-size: 12px; }
+  /* Tour: on a phone the tour card is a sheet at the bottom, so scroll the
+     highlighted item into the top half of the screen. */
+  [data-tour] { scroll-margin-bottom: 45vh; }
+  .cf-chart-wrap { height: 220px; }
 }
+/* Tour: keep highlighted items clear of the sticky header when scrolled to. */
+[data-tour] { scroll-margin-top: 80px; }
+.card-help { position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface2); color: var(--muted); font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; font-family: var(--sans); }
+.card-help:hover { color: var(--text); border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -234,7 +246,7 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
 <!-- AUTH -->
 <div id="auth-screen">
   <div class="auth-card">
-    <div class="auth-logo">Budget</div>
+    <div class="auth-logo">BUDGET <span class="version-badge">v3.8.0 BETA</span></div>
     <h1 class="auth-title">Your money, your data</h1>
     <p class="auth-sub">Sign in with Google. Your budget lives in your own Google Sheet, only you can see it.</p>
     <button class="btn-google" onclick="continueWithGoogle()">Continue with Google</button>
@@ -335,7 +347,7 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
 <!-- APP -->
 <div id="app">
   <header>
-    <div class="header-brand">Budget <span style="font-size:11px;font-weight:400;color:var(--muted);vertical-align:middle;">v3.7.0-beta</span></div>
+    <div class="header-brand">BUDGET <span class="version-badge">v3.8.0 BETA</span></div>
     <div style="display:flex;align-items:center;margin-left:auto;">
       <button class="theme-toggle" onclick="toggleTheme()" id="theme-btn">&#9790; Dark</button>
       <div class="header-user" onclick="toggleUserMenu()">
@@ -352,11 +364,11 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
 
   <nav>
     <div class="nav-tab active" data-screen="budget" onclick="showScreen('budget')">Budget</div>
-    <div class="nav-tab" data-screen="cashflow" onclick="showScreen('cashflow')">Cash Flow</div>
-    <div class="nav-tab" data-screen="recurring" onclick="showScreen('recurring')">Bill Tracking</div>
-    <div class="nav-tab" data-screen="register" onclick="showScreen('register')">Register</div>
-    <div class="nav-tab" data-screen="tips" id="nav-tips" style="display:none;" onclick="showScreen('tips')">Tips</div>
-    <div class="nav-tab" data-screen="settings" onclick="showScreen('settings')">Settings<span class="count-badge" id="settings-nav-badge" style="display:none;"></span></div>
+    <div class="nav-tab" data-screen="cashflow" data-tour="nav-cashflow" onclick="showScreen('cashflow')">Cash Flow</div>
+    <div class="nav-tab" data-screen="recurring" data-tour="nav-bills" onclick="showScreen('recurring')">Bill Tracking</div>
+    <div class="nav-tab" data-screen="register" data-tour="nav-register" onclick="showScreen('register')">Register</div>
+    <div class="nav-tab" data-screen="tips" data-tour="nav-tips" id="nav-tips" style="display:none;" onclick="showScreen('tips')">Tips</div>
+    <div class="nav-tab" data-screen="settings" data-tour="nav-settings" onclick="showScreen('settings')">Settings<span class="count-badge" id="settings-nav-badge" style="display:none;"></span></div>
   </nav>
 
   <main>
@@ -405,7 +417,7 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
             <div class="card-value" id="zb-assigned">$0.00</div>
             <div class="card-sub">To categories and goals this month</div>
           </div>
-          <div class="card">
+          <div class="card" data-tour="left-to-assign">
             <div class="card-label">Left to assign</div>
             <div class="card-value" id="zb-left">$0.00</div>
             <div class="card-sub" id="zb-left-sub"></div>
@@ -456,11 +468,11 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
         </select>
         <select id="cf-account" class="mini-select" onchange="ui.cfAccount=this.value;renderCashFlow()"></select>
       </div>
-      <div class="cf-chart-wrap"><canvas id="cf-chart"></canvas><div id="cf-chart-fallback" class="empty-state" style="display:none;">The chart could not load. The day list below still works.</div></div>
+      <div class="cf-chart-wrap" data-tour="cashflow-chart"><canvas id="cf-chart"></canvas><div id="cf-chart-fallback" class="empty-state" style="display:none;">The chart could not load. The day list below still works.</div></div>
 
       <div class="form-card">
         <div class="form-title">What if I spend this today?</div>
-        <div class="cf-slider-row">
+        <div class="cf-slider-row" data-tour="spend-slider">
           <input type="range" id="cf-whatif" min="0" max="500" step="5" value="0" oninput="setWhatIf(this.value)" />
           <input type="number" id="cf-whatif-num" class="inline-input" min="0" step="0.01" value="0" oninput="setWhatIf(this.value)" />
         </div>
@@ -819,7 +831,7 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
       </div>
 
       <div class="section-title">Bank sync</div>
-      <div class="form-card" id="bank-sync-body"></div>
+      <div class="form-card" id="bank-sync-body" data-tour="bank-sync"></div>
 
       <div class="section-title">Safe to spend</div>
       <div class="form-card">
@@ -844,6 +856,17 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
         <div style="font-weight:500;margin:14px 0 4px;">Count in safe to spend</div>
         <div class="toggle-sub" style="margin-bottom:6px;">Turn off accounts you don't want counted, like long-term savings.</div>
         <div id="pref-cf-accounts"></div>
+      </div>
+
+      <div class="section-title">Tour</div>
+      <div class="form-card">
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:500;">Guided tour</div>
+            <div class="toggle-sub">A quick look around the app. About a minute.</div>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="startTour('first')">Take the tour</button>
+        </div>
       </div>
 
       <div class="section-title">Preferences</div>
@@ -945,6 +968,354 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
 </div>
 
 <div class="toast" id="toast"></div>
+
+<script>
+/* Budget guided tour 1.0 (for Budget v3.8.0-beta). No dependencies.
+   Usage: BudgetTour.start('first' | 'whatsnew' | 'safeToSpend', ctx)
+   ctx = { earnsTips: bool, budgetStyle: 'zero' | 'plan', showScreen: fn(name), onDone: fn(tourName, completed) }
+   Steps point at elements by their data-tour="..." attribute. Missing or hidden targets are skipped. */
+(function () {
+  'use strict';
+
+  var CSS = [
+    '.bt-overlay{position:fixed;inset:0;z-index:9000}',
+    '.bt-overlay.bt-dim{background:rgba(5,7,12,.72)}',
+    '.bt-overlay.bt-pass{pointer-events:none}',
+    '.bt-spot{position:fixed;z-index:9001;border-radius:12px;pointer-events:none;box-shadow:0 0 0 9999px rgba(5,7,12,.72),0 0 0 3px var(--accent,#4f8ef7);transition:top .25s ease,left .25s ease,width .25s ease,height .25s ease}',
+    '.bt-card{position:fixed;z-index:9002;width:340px;max-width:calc(100vw - 24px);background:var(--surface,#181c27);color:var(--text,#e4e8f0);border:1px solid var(--border,#2a2f42);border-radius:14px;padding:18px 18px 14px;font-family:var(--sans,Inter,sans-serif);box-shadow:0 12px 32px rgba(0,0,0,.45)}',
+    '.bt-card.bt-center{left:50%!important;top:50%!important;transform:translate(-50%,-50%);width:380px}',
+    '.bt-card.bt-dock{left:50%!important;top:auto!important;bottom:16px;transform:translateX(-50%);width:520px}',
+    '.bt-card.bt-sheet{left:12px!important;right:12px;bottom:12px;top:auto!important;width:auto;transform:none}',
+    '.bt-step{font-family:var(--mono,"JetBrains Mono",monospace);font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#7a84a0)}',
+    '.bt-title{font-family:"JetBrains Mono",var(--mono,monospace);font-weight:800;font-size:18px;line-height:1.3;margin:6px 0 8px;color:var(--text,#e4e8f0)}',
+    '.bt-body{font-size:14px;line-height:1.55}',
+    '.bt-body p{margin:0 0 10px}',
+    '.bt-body b{color:var(--accent2,#38d9a9);font-weight:600}',
+    '.bt-done{margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(56,217,169,.12);color:var(--accent2,#38d9a9);font-size:13px}',
+    '.bt-mini{background:var(--bg,#0f1117);border:1px solid var(--border,#2a2f42);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-family:var(--mono,"JetBrains Mono",monospace);font-size:13px}',
+    '.bt-mini div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}',
+    '.bt-mini .bt-out{color:var(--danger,#f76f6f)}',
+    '.bt-mini .bt-total{border-top:1px solid var(--border,#2a2f42);margin-top:4px;padding-top:7px;font-weight:800;color:var(--accent2,#38d9a9)}',
+    '.bt-actions{display:flex;align-items:center;gap:8px;margin-top:16px}',
+    '.bt-skip{background:none;border:none;color:var(--muted,#7a84a0);cursor:pointer;font-size:13px;padding:6px 4px;margin-right:auto;font-family:inherit}',
+    '.bt-skip:hover{color:var(--text,#e4e8f0)}',
+    '.bt-btn{border-radius:8px;padding:9px 16px;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit;border:1px solid var(--border,#2a2f42);background:var(--surface2,#1e2333);color:var(--text,#e4e8f0)}',
+    '.bt-next{background:var(--accent,#4f8ef7);border-color:var(--accent,#4f8ef7);color:#fff}',
+    '.bt-next.bt-ready{box-shadow:0 0 0 3px rgba(56,217,169,.45)}',
+    '.bt-btn:focus-visible,.bt-skip:focus-visible{outline:2px solid var(--accent,#4f8ef7);outline-offset:2px}',
+    '@media (prefers-reduced-motion: reduce){.bt-spot{transition:none}}'
+  ].join('\n');
+
+  function go(screen) {
+    return function (ctx) { if (ctx && typeof ctx.showScreen === 'function') ctx.showScreen(screen); };
+  }
+
+  var MINI =
+    '<div class="bt-mini">' +
+    '<div><span>In your account</span><span>$300</span></div>' +
+    '<div class="bt-out"><span>Car insurance, before payday</span><span>-$190</span></div>' +
+    '<div class="bt-out"><span>Food and gas until payday</span><span>-$75</span></div>' +
+    '<div class="bt-total"><span>Safe to spend</span><span>$35</span></div>' +
+    '</div>';
+
+  var STEPS = {
+    welcome: {
+      before: go('budget'),
+      title: 'Welcome to Budget',
+      body: 'Here’s a quick look around. It takes about a minute, and you can skip anytime.'
+    },
+    whatsNewIntro: {
+      before: go('budget'),
+      title: 'New in Budget',
+      body: 'A few things changed. Here’s the quick version.'
+    },
+    inAccount: {
+      target: 'in-account', before: go('budget'),
+      title: 'What you have',
+      body: 'Everything in your accounts right now. Heads up: not all of it is yours to spend.'
+    },
+    safeToSpend: {
+      target: 'safe-to-spend', before: go('budget'),
+      title: 'Safe to spend',
+      body: 'What you can actually spend today and still cover everything coming up. Check this before you buy something.'
+    },
+    howFigured: {
+      target: 'safe-to-spend', before: go('budget'),
+      title: 'How it’s figured',
+      body: 'We look at your next 30 days: <b>paychecks</b> coming in, <b>bills</b> going out, and <b>everyday stuff</b> like food and gas. Whatever’s left on your tightest day is safe to spend.'
+    },
+    example: {
+      before: go('budget'),
+      title: 'Why $300 isn’t really $300',
+      body: '<p>Say you have $300 today, and car insurance comes out before your next paycheck.</p>' + MINI +
+        '<p>Your budget can look fine for the month and still leave you short on one day. This number catches that.</p>'
+    },
+    lowestPoint: {
+      target: 'lowest-point', before: go('budget'),
+      title: 'Your tightest day',
+      body: 'The day your money gets lowest, and the bill that causes it. If it drops below $0, you’ll see it here first.'
+    },
+    cashFlowChart: {
+      target: 'cashflow-chart', before: go('cashflow'),
+      title: 'Cash Flow: your next 30 days',
+      body: 'The line is your balance each day. Dots are paydays and bills. Tap any day to see what’s coming in and going out. If the line turns red, that’s a day you’d be short.'
+    },
+    slider: {
+      target: 'spend-slider', also: 'cashflow-chart', dock: true, before: go('cashflow'),
+      title: 'Try it',
+      body: 'Drag this to see what spending money today does to the rest of the month. Nothing gets saved. It’s just a preview.',
+      interact: { event: 'input', done: 'See the line move? That’s money you’d be taking from future you.' }
+    },
+    bills: {
+      target: 'nav-bills',
+      title: 'Bills and debts',
+      body: 'Add your bills here. If a new one would leave you short, you’ll get a heads up before you save it, plus help fixing it, like asking for a better due date.'
+    },
+    register: {
+      target: 'nav-register',
+      title: 'Your transactions',
+      body: 'Every purchase and paycheck ends up here. Connect your bank and it fills in on its own.'
+    },
+    tips: {
+      target: 'nav-tips', when: function (c) { return !!c.earnsTips; },
+      title: 'Tips',
+      body: 'Log each shift here. Cash you’re holding counts as money you have until you deposit it.'
+    },
+    leftToAssign: {
+      target: 'left-to-assign', before: go('budget'), when: function (c) { return c.budgetStyle === 'zero'; },
+      title: 'Give every dollar a job',
+      body: 'Split your money into categories until this hits $0. That’s your plan for the month.'
+    },
+    bankSync: {
+      target: 'bank-sync', before: go('settings'),
+      title: 'Connect your bank',
+      body: 'Link your bank so transactions show up automatically. You log in with your bank directly, and this app never sees your password.'
+    },
+    settings: {
+      target: 'nav-settings', before: go('settings'),
+      title: 'Settings',
+      body: 'Set a cushion (money you never want to touch), change how far ahead to look, or take this tour again.'
+    },
+    seeItDaily: {
+      target: 'nav-cashflow', before: go('budget'),
+      title: 'See it day by day',
+      body: 'Open Cash Flow to see every day ahead and try the spending slider.'
+    },
+    done: {
+      before: go('budget'),
+      title: 'You’re set',
+      body: 'One habit to build: check <b>Safe to spend</b> before you buy something.'
+    }
+  };
+
+  var TOURS = {
+    first: ['welcome', 'inAccount', 'safeToSpend', 'howFigured', 'example', 'lowestPoint', 'cashFlowChart', 'slider',
+      'bills', 'register', 'tips', 'leftToAssign', 'bankSync', 'settings', 'done'],
+    whatsnew: ['whatsNewIntro', 'safeToSpend', 'howFigured', 'lowestPoint', 'cashFlowChart', 'slider', 'bills', 'bankSync', 'done'],
+    safeToSpend: ['safeToSpend', 'howFigured', 'example', 'lowestPoint', 'seeItDaily']
+  };
+
+  var state = null;
+
+  function injectCSS() {
+    if (document.getElementById('bt-style')) return;
+    var s = document.createElement('style');
+    s.id = 'bt-style';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+
+  function el(tag, cls) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  function findTarget(key) {
+    if (!key) return null;
+    var node = document.querySelector('[data-tour="' + key + '"]');
+    if (!node) return null;
+    var r = node.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return null;
+    return node;
+  }
+
+  function start(name, ctx) {
+    injectCSS();
+    end(false, true);
+    ctx = ctx || {};
+    var ids = TOURS[name] || [];
+    var steps = ids.map(function (id) { return STEPS[id]; }).filter(function (s) {
+      return s && (!s.when || s.when(ctx));
+    });
+    if (!steps.length) return;
+    state = { name: name, ctx: ctx, steps: steps, i: -1, cleanup: [] };
+
+    state.overlay = el('div', 'bt-overlay');
+    state.spot = el('div', 'bt-spot');
+    state.card = el('div', 'bt-card');
+    state.card.setAttribute('role', 'dialog');
+    state.card.setAttribute('aria-modal', 'true');
+    state.card.setAttribute('aria-labelledby', 'bt-title');
+    document.body.appendChild(state.overlay);
+    document.body.appendChild(state.spot);
+    document.body.appendChild(state.card);
+
+    var onKey = function (e) {
+      if (!state) return;
+      if (e.key === 'Escape') { e.preventDefault(); end(false); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+    };
+    var onMove = function () { if (state) place(); };
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);
+    state.cleanup.push(function () {
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
+    });
+
+    show(0, 1);
+  }
+
+  function show(i, dir) {
+    if (!state) return;
+    if (i < 0) i = 0;
+    if (i >= state.steps.length) { end(true); return; }
+    var step = state.steps[i];
+    if (step.before) step.before(state.ctx);
+    setTimeout(function () {
+      if (!state) return;
+      var target = findTarget(step.target);
+      if (step.target && !target) {
+        if (dir < 0 && i === 0) { show(1, 1); return; }
+        show(i + (dir < 0 ? -1 : 1), dir);
+        return;
+      }
+      state.i = i;
+      state.target = target;
+      state.also = findTarget(step.also);
+      state.step = step;
+      if (state.detach) { state.detach(); state.detach = null; }
+      render(step);
+      if (target) {
+        (state.also || target).scrollIntoView({ block: step.dock ? 'start' : 'center', behavior: 'smooth' });
+        setTimeout(place, 280);
+      }
+      place();
+    }, 60);
+  }
+
+  function render(step) {
+    var s = state, total = s.steps.length, i = s.i, last = i === total - 1;
+    var c = s.card;
+    c.innerHTML = '';
+    var counter = el('div', 'bt-step');
+    counter.textContent = (i + 1) + ' of ' + total;
+    var title = el('div', 'bt-title');
+    title.id = 'bt-title';
+    title.textContent = step.title;
+    var body = el('div', 'bt-body');
+    body.innerHTML = step.body;
+    c.appendChild(counter);
+    c.appendChild(title);
+    c.appendChild(body);
+
+    var actions = el('div', 'bt-actions');
+    var skip = el('button', 'bt-skip');
+    skip.type = 'button';
+    skip.textContent = last ? '' : 'Skip tour';
+    if (!last) { skip.onclick = function () { end(false); }; actions.appendChild(skip); }
+    else { var spacer = el('span'); spacer.style.marginRight = 'auto'; actions.appendChild(spacer); }
+    if (i > 0) {
+      var b = el('button', 'bt-btn');
+      b.type = 'button';
+      b.textContent = 'Back';
+      b.onclick = back;
+      actions.appendChild(b);
+    }
+    var n = el('button', 'bt-btn bt-next');
+    n.type = 'button';
+    n.textContent = last ? 'Done' : 'Next';
+    n.onclick = next;
+    actions.appendChild(n);
+    c.appendChild(actions);
+
+    s.overlay.classList.toggle('bt-pass', !!step.interact);
+    if (step.interact && s.target) {
+      var t = s.target.matches('input,select,textarea') ? s.target : (s.target.querySelector('input,select,textarea') || s.target);
+      var handler = function () {
+        if (!state || state.interacted) return;
+        state.interacted = true;
+        var d = el('div', 'bt-done');
+        d.textContent = step.interact.done;
+        body.appendChild(d);
+        n.classList.add('bt-ready');
+        place();
+      };
+      state.interacted = false;
+      t.addEventListener(step.interact.event, handler);
+      state.detach = function () { t.removeEventListener(step.interact.event, handler); };
+    }
+    setTimeout(function () { try { n.focus({ preventScroll: true }); } catch (e) { n.focus(); } }, 0);
+  }
+
+  function place() {
+    var s = state;
+    if (!s) return;
+    var c = s.card, spot = s.spot, t = s.target;
+    var mobile = window.innerWidth < 600;
+    c.classList.remove('bt-center', 'bt-sheet', 'bt-dock');
+    c.style.top = c.style.left = '';
+    if (!t) {
+      spot.style.display = 'none';
+      s.overlay.classList.add('bt-dim');
+      c.classList.add(mobile ? 'bt-sheet' : 'bt-center');
+      return;
+    }
+    s.overlay.classList.remove('bt-dim');
+    var r = t.getBoundingClientRect(), pad = 6;
+    if (s.also) {
+      var a = s.also.getBoundingClientRect();
+      var top0 = Math.min(r.top, a.top), left0 = Math.min(r.left, a.left);
+      var bottom0 = Math.max(r.bottom, a.bottom), right0 = Math.max(r.right, a.right);
+      r = { top: top0, left: left0, bottom: bottom0, right: right0, width: right0 - left0, height: bottom0 - top0 };
+    }
+    spot.style.display = 'block';
+    spot.style.top = (r.top - pad) + 'px';
+    spot.style.left = (r.left - pad) + 'px';
+    spot.style.width = (r.width + pad * 2) + 'px';
+    spot.style.height = (r.height + pad * 2) + 'px';
+    if (mobile) { c.classList.add('bt-sheet'); return; }
+    if (s.step && s.step.dock) { c.classList.add('bt-dock'); return; }
+    var cw = c.offsetWidth, ch = c.offsetHeight, gap = 14, vw = window.innerWidth, vh = window.innerHeight;
+    var top = r.bottom + pad + gap;
+    if (top + ch > vh - 12) top = r.top - pad - gap - ch;
+    if (top < 12) top = Math.max(12, Math.min(vh - ch - 12, r.top));
+    var left = r.left + r.width / 2 - cw / 2;
+    left = Math.max(12, Math.min(vw - cw - 12, left));
+    c.style.top = top + 'px';
+    c.style.left = left + 'px';
+  }
+
+  function next() { if (state) show(state.i + 1, 1); }
+  function back() { if (state && state.i > 0) show(state.i - 1, -1); }
+
+  function end(completed, silent) {
+    if (!state) return;
+    var s = state;
+    state = null;
+    if (s.detach) s.detach();
+    s.cleanup.forEach(function (f) { f(); });
+    [s.overlay, s.spot, s.card].forEach(function (n) { if (n && n.parentNode) n.parentNode.removeChild(n); });
+    if (!silent && s.ctx && typeof s.ctx.onDone === 'function') s.ctx.onDone(s.name, !!completed);
+  }
+
+  window.BudgetTour = { start: start, end: end, steps: STEPS, tours: TOURS };
+})();
+</script>
 
 <script>
 const ACCOUNT_COLORS = ['#4f8ef7','#38d9a9','#f7a84f','#f76f6f','#a78bfa','#34d399','#fbbf24','#f472b6','#60a5fa','#fb923c'];
@@ -1238,6 +1609,7 @@ async function onSignedIn() {
   if (progress && progress !== 'done') openWizard(parseInt(progress, 10) || 1);
   else if (!data.accounts.length && progress !== 'done') openWizard(1);
   initBankSync();
+  maybeStartWhatsNew();
 }
 
 function continueWithSample() {
@@ -3801,6 +4173,10 @@ function finishWizard() {
   renderAll();
   showScreen('budget');
   toast('You are all set up.', 'success');
+  if (mode !== 'sample') {
+    setMeta('TourVersion', TOUR_VERSION);
+    setTimeout(() => startTour('first'), 400);
+  }
 }
 function wv(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
 function wizList(rows) { return rows.length ? '<div class="wiz-list">' + rows.join('') + '</div>' : ''; }
@@ -4694,17 +5070,18 @@ function renderCashCards() {
   const home = projectBalances({ days: cfWindowDays(), extraItems: extra });
   const s = cfSummary(home, cushion);
   const cards = (sm, acctLabel) => `
-    <div class="card">
+    <div class="card" data-tour="in-account">
       <div class="card-label">In your account</div>
       <div class="card-value">${fmt(sm.start)}</div>
       <div class="card-sub">${acctLabel}</div>
     </div>
-    <div class="card">
+    <div class="card" data-tour="safe-to-spend" style="position:relative;">
+      <button class="card-help" type="button" aria-label="How Safe to spend works" onclick="startTour('safeToSpend')">?</button>
       <div class="card-label">Safe to spend</div>
       <div class="card-value ${sm.safe > 0 ? 'green' : 'red'}">${fmt(sm.safe)}</div>
       <div class="card-sub">Next ${cfWindowDays()} days${cushion ? ', keeping ' + money(cushion) + ' aside' : ''}</div>
     </div>
-    <div class="card">
+    <div class="card" data-tour="lowest-point">
       <div class="card-label">Lowest point</div>
       <div class="card-value ${sm.low < 0 ? 'red' : (sm.low < cushion ? 'warn' : '')}">${fmt(sm.low)}</div>
       <div class="card-sub">${shortDate(sm.lowDate)}${sm.cause ? ', after ' + esc(sm.cause) : ''}</div>
@@ -4873,6 +5250,42 @@ function setAccountCount(i, on) {
   renderCashCards();
 }
 
+
+/* ============================================================
+   GUIDED TOUR (v3.8.0): wiring for BudgetTour (the tour script block)
+   ============================================================ */
+const TOUR_VERSION = '3.8.0';
+
+function versionLess(a, b) {
+  const pa = String(a || '0').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0); }
+  return false;
+}
+function anyModalOpen() { return !!document.querySelector('.modal-overlay.open'); }
+
+function startTour(name) {
+  if (typeof BudgetTour === 'undefined' || anyModalOpen()) return;
+  BudgetTour.start(name, {
+    earnsTips: earnsTips(),
+    budgetStyle: budgetStyle(),
+    showScreen: showScreen,
+    onDone: function (tourName) {
+      if (tourName !== 'safeToSpend') setMeta('TourVersion', TOUR_VERSION);
+    }
+  });
+}
+
+// Existing users see the what's new tour once, after data has loaded and the
+// Budget screen is showing, and never while a modal is open.
+function maybeStartWhatsNew() {
+  if (mode === 'sample') return;
+  if (getMeta('SetupProgress') !== 'done' || !versionLess(getMeta('TourVersion'), TOUR_VERSION)) return;
+  setTimeout(() => {
+    if (anyModalOpen() || !document.getElementById('screen-budget').classList.contains('active')) return;
+    startTour('whatsnew');
+  }, 600);
+}
 
 /* CLOSE MENUS ON OUTSIDE CLICK */
 document.addEventListener('click', function(e) {

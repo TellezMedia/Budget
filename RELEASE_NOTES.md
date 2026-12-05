@@ -1,5 +1,47 @@
 # Budget app, release notes
 
+## v3.8.0-beta, bolder type and a guided tour
+
+App only. No Worker changes; budget-plaid-worker stays at v0.3.0.
+
+### Bolder type
+
+- The header now reads **BUDGET** in JetBrains Mono ExtraBold at 32px, with a
+  green `v3.8.0 BETA` badge beside it. The header is 64px tall. On a phone the
+  brand is 24px and the badge 12px.
+- The sign-in screen uses the same brand and badge, larger (40px), centered
+  above the title. The title is JetBrains Mono ExtraBold too.
+- Big numbers are ExtraBold: every card value (now 26px), including In your
+  account, Safe to spend, Lowest point, and Left to assign, plus the balances on
+  the account chips. Body text, forms, tables, and lists are unchanged.
+
+### Guided tour
+
+Three short tours that point at the real parts of the app:
+
+- **First-time tour** (up to 15 steps): starts right after you finish the setup
+  wizard. Replay it anytime from Settings > Tour > Take the tour.
+- **What's new** (9 steps): shows once to people who already finished setup,
+  the first time they open v3.8.0. Finish or skip it and it doesn't come back.
+- **Safe to spend explainer** (5 steps): the new **?** in the corner of the Safe
+  to spend card.
+
+The Tips step only shows if you log tips, and the Left to assign step only with
+a zero-based budget. On a phone the tour card sits at the bottom of the screen.
+Escape skips; the arrow keys move back and forward. A tour never starts while a
+popup is open, and never on its own in sample-data mode.
+
+The "Try it" step lets you move the spending slider on Cash Flow. You see a
+green confirmation and the Next button lights up.
+
+To keep the highlighted item clear of the phone's tour card, the Cash Flow
+chart is a little shorter on phones (220px instead of 300px).
+
+### Sheet changes
+
+- Meta key: `TourVersion` (set to `3.8.0` when a first-time or what's new tour is
+  finished or skipped).
+
 ## v3.7.0-beta, cash flow and safe to spend
 
 App only. No Worker changes; budget-plaid-worker stays at v0.3.0.

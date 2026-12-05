@@ -4,7 +4,7 @@ A personal budgeting app in a single HTML file. Each person signs in with Google
 
 - **App:** `index.html`, hosted on GitHub Pages at https://budget.tellez.me (also https://tellezmedia.github.io/Budget)
 - **Bank sync Worker:** `worker/index.js` (`budget-plaid-worker`), Cloudflare Workers + KV
-- **Current version:** app v3.7.0-beta, Worker v0.3.0
+- **Current version:** app v3.8.0-beta, Worker v0.3.0
 
 ## What it does
 
@@ -23,6 +23,7 @@ A personal budgeting app in a single HTML file. Each person signs in with Google
   - matching recurring bills
   - categories, including rules it learns from you
 - **Guided setup:** an 11-step wizard for new users that can be resumed or run again from Settings.
+- **Guided tour:** a first-time tour after setup, a one-time "what's new" tour after updates, and a Safe to spend explainer on the ? button. Replay from Settings > Tour.
 
 ## Where data lives
 
@@ -56,7 +57,26 @@ v3.6.0 added these tabs (created automatically on next sign-in):
 | MerchantRules | Merchant, Category |
 | PlaidMap | PlaidAccountId, AppAccount |
 
-Meta keys: SetupDate, FirstName, SetupProgress, SchoolName, EarnsTips, TipEmployer, DefaultTipOut, CountCashOnHand, BudgetStyle, PlaidMode, Cushion, CashFlowWindow.
+Meta keys: SetupDate, FirstName, SetupProgress, SchoolName, EarnsTips, TipEmployer, DefaultTipOut, CountCashOnHand, BudgetStyle, PlaidMode, Cushion, CashFlowWindow, TourVersion.
+
+## Tour targets
+
+The tour finds elements by `data-tour`. Missing or hidden targets are skipped.
+
+| data-tour | Element |
+|---|---|
+| `in-account` | "In your account" card on Budget |
+| `safe-to-spend` | "Safe to spend" card on Budget (holds the ? button) |
+| `lowest-point` | "Lowest point" card on Budget |
+| `left-to-assign` | "Left to assign" card (zero-based budget only) |
+| `nav-cashflow` | Cash Flow nav tab |
+| `nav-bills` | Bill Tracking nav tab |
+| `nav-register` | Register nav tab |
+| `nav-tips` | Tips nav tab (shown only with tips on) |
+| `nav-settings` | Settings nav tab |
+| `cashflow-chart` | Chart box on Cash Flow |
+| `spend-slider` | Row holding the "What if I spend this today?" slider and number box |
+| `bank-sync` | Bank sync card in Settings |
 
 ## Due-date help links
 
@@ -88,13 +108,19 @@ The app is on Plaid's free Trial plan in Production:
 
 ## Deploy
 
-### v3.7.0-beta
+### v3.8.0-beta
 
 App only. Nothing changes in Cloudflare, Plaid, or Google Cloud.
 
-1. Test the `v3.7.0-beta` branch with the v3.7.0 checklist below.
-2. After approval, merge `v3.7.0-beta` into `main`. GitHub Pages republishes https://budget.tellez.me within a minute or two.
-3. Sign in once. The new Sheet columns are added automatically.
+1. `main` now holds v3.8.0-beta. GitHub Pages republishes https://budget.tellez.me within a minute or two.
+2. Hard refresh the page (or close and reopen it on a phone) so the new version loads.
+3. Sign in. The what's new tour starts once on the Budget screen.
+
+The tour lives in its own `<script>` block in `index.html` (from `tour.js` in the v3.8.0 tour kit). Copy changes go in its `STEPS` object.
+
+### v3.7.0-beta
+
+App only. Same steps: merge to `main`, then sign in once so the new Sheet columns are added.
 
 The Cash Flow chart loads Chart.js from cdnjs. If that is blocked, the tab still shows the cards, slider, and day list, with a note in place of the chart.
 
@@ -141,6 +167,21 @@ APIs & Services for OAuth client `803010094338-5deiv8s131d8m5qjr12pqt6kcod01msp`
 Cloudflare > budget-plaid-worker > Settings > Variables and Secrets: delete `WORKER_API_KEY` and the stray `PLAID_EN` if they are still there. v0.3.0 uses neither.
 
 ## Test checklist
+
+### v3.8.0 (Type and tour)
+
+1. Header shows BUDGET at 32px ExtraBold with the version badge; 24px on a phone.
+2. Sign-in screen uses the new brand treatment.
+3. Big numbers are ExtraBold; forms and tables are unchanged.
+4. New user: finishing setup starts the first-time tour; finishing or skipping saves TourVersion and it never auto-starts again.
+5. Existing user: the what's new tour starts once after update, then never again.
+6. The ? on Safe to spend starts the 5-step explainer anytime.
+7. Settings > Take the tour replays the first-time tour.
+8. Tips step only appears with EarnsTips on; Left to assign step only with zero-based budget.
+9. The Try it step: moving the slider shows the green confirmation and the Next button glows; the chart stays visible.
+10. Phone: the tour card sits at the bottom of the screen and never covers the highlighted item.
+11. Escape skips, arrow keys move between steps.
+12. No console errors.
 
 ### v3.7.0 (Cash Flow)
 
