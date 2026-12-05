@@ -6,6 +6,7 @@
 <title>Budget</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
@@ -200,6 +201,24 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
 .plan-table td:last-child { text-align: right; font-family: var(--mono); }
 .plan-table tr.total td { font-weight: 600; border-bottom: none; }
 
+/* v3.7 cash flow */
+.cf-line { font-size: 14px; margin: -12px 0 20px; line-height: 1.6; }
+.cf-banner { background: rgba(247,111,111,0.10); border: 1px solid rgba(247,111,111,0.35); border-radius: 12px; padding: 14px 16px; margin: -8px 0 24px; font-size: 13px; line-height: 1.6; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cf-banner.timing { background: rgba(247,168,79,0.10); border-color: rgba(247,168,79,0.35); }
+.cf-chart-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 20px; position: relative; height: 300px; }
+.cf-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.cf-slider-row { display: flex; align-items: center; gap: 12px; }
+.cf-slider-row input[type=range] { flex: 1; padding: 0; accent-color: var(--accent); }
+.cf-msg { font-size: 13px; margin-top: 12px; line-height: 1.6; padding: 10px 12px; border-radius: 8px; }
+.cf-msg.ok { color: var(--accent2); background: rgba(56,217,169,0.10); }
+.cf-msg.bad { color: var(--danger); background: rgba(247,111,111,0.10); }
+.cf-day-list { max-height: 420px; overflow-y: auto; }
+.cf-short { background: rgba(247,111,111,0.08); }
+.cf-short td:first-child::before { content: "\26A0\FE0F  "; }
+.cf-mini { position: relative; height: 170px; margin: 16px 0; }
+.fix-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-top: 12px; font-size: 13px; line-height: 1.6; }
+.fix-script { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 10px 0; }
+
 @media (max-width: 600px) {
   main { padding: 20px 16px; }
   header { padding: 0 16px; }
@@ -316,7 +335,7 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
 <!-- APP -->
 <div id="app">
   <header>
-    <div class="header-brand">Budget <span style="font-size:11px;font-weight:400;color:var(--muted);vertical-align:middle;">v3.6.0-beta</span></div>
+    <div class="header-brand">Budget <span style="font-size:11px;font-weight:400;color:var(--muted);vertical-align:middle;">v3.7.0-beta</span></div>
     <div style="display:flex;align-items:center;margin-left:auto;">
       <button class="theme-toggle" onclick="toggleTheme()" id="theme-btn">&#9790; Dark</button>
       <div class="header-user" onclick="toggleUserMenu()">
@@ -333,6 +352,7 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
 
   <nav>
     <div class="nav-tab active" data-screen="budget" onclick="showScreen('budget')">Budget</div>
+    <div class="nav-tab" data-screen="cashflow" onclick="showScreen('cashflow')">Cash Flow</div>
     <div class="nav-tab" data-screen="recurring" onclick="showScreen('recurring')">Bill Tracking</div>
     <div class="nav-tab" data-screen="register" onclick="showScreen('register')">Register</div>
     <div class="nav-tab" data-screen="tips" id="nav-tips" style="display:none;" onclick="showScreen('tips')">Tips</div>
@@ -343,6 +363,9 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
 
     <!-- BUDGET (HOME) -->
     <div id="screen-budget" class="screen active">
+      <div class="cards-row cf-cards" id="home-cf-cards"></div>
+      <div class="cf-line" id="home-cf-line"></div>
+      <div id="home-cf-banner"></div>
       <div class="account-chips" id="budget-account-chips"></div>
       <div style="font-size:12px;color:var(--muted);margin:-14px 0 20px;" id="budget-total-balance"></div>
 
@@ -422,6 +445,38 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
       </div>
     </div>
 
+    <!-- CASH FLOW -->
+    <div id="screen-cashflow" class="screen">
+      <div class="cards-row cf-cards" id="cf-cards"></div>
+      <div class="cf-toolbar">
+        <select id="cf-window" class="mini-select" onchange="ui.cfWindow=parseInt(this.value,10);renderCashFlow()">
+          <option value="30">Next 30 days</option>
+          <option value="60">Next 60 days</option>
+          <option value="90">Next 90 days</option>
+        </select>
+        <select id="cf-account" class="mini-select" onchange="ui.cfAccount=this.value;renderCashFlow()"></select>
+      </div>
+      <div class="cf-chart-wrap"><canvas id="cf-chart"></canvas><div id="cf-chart-fallback" class="empty-state" style="display:none;">The chart could not load. The day list below still works.</div></div>
+
+      <div class="form-card">
+        <div class="form-title">What if I spend this today?</div>
+        <div class="cf-slider-row">
+          <input type="range" id="cf-whatif" min="0" max="500" step="5" value="0" oninput="setWhatIf(this.value)" />
+          <input type="number" id="cf-whatif-num" class="inline-input" min="0" step="0.01" value="0" oninput="setWhatIf(this.value)" />
+        </div>
+        <div class="cf-msg ok" id="cf-whatif-msg"></div>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px;">This is only a preview. Nothing is saved.</div>
+      </div>
+
+      <div class="section-title">Day by day</div>
+      <div class="data-table cf-day-list">
+        <table>
+          <thead><tr><th>Date</th><th>Coming in</th><th>Going out</th><th>End of day</th></tr></thead>
+          <tbody id="cf-days"></tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- BILL TRACKING -->
     <div id="screen-recurring" class="screen">
       <div class="section-header-row">
@@ -461,6 +516,22 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
             </select>
           </div>
         </div>
+        <div class="form-title" style="font-size:13px;margin:4px 0 12px;">Contact info (optional)</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Phone</label>
+            <input type="tel" id="rec-phone" placeholder="Number on your bill" />
+          </div>
+          <div class="form-group">
+            <label>Account last 4</label>
+            <input type="text" id="rec-last4" placeholder="1234" maxlength="4" inputmode="numeric" />
+          </div>
+          <div class="form-group">
+            <label>Name on account</label>
+            <input type="text" id="rec-acctname" placeholder="Name on the bill" />
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin:-8px 0 16px;">Only the last 4 digits. Never save a full account number, password, or PIN here.</div>
         <button class="btn btn-primary" id="rec-submit-btn" onclick="saveRecurring()">Save charge</button>
         <button class="btn btn-secondary" id="rec-cancel-btn" onclick="cancelEditRecurring()" style="display:none;">Cancel edit</button>
       </div>
@@ -717,7 +788,7 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
           </div>
           <div class="form-group">
             <label>Frequency</label>
-            <select id="dd-freq">
+            <select id="dd-freq" onchange="onDdFreqChange()">
               <option>Weekly</option>
               <option selected>Biweekly</option>
               <option>Twice a month</option>
@@ -727,6 +798,14 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
           <div class="form-group">
             <label>Next pay date</label>
             <input type="date" id="dd-next-date" />
+          </div>
+          <div class="form-group dd-twice" style="display:none;">
+            <label>First payday of the month</label>
+            <input type="number" id="dd-day1" placeholder="1" min="1" max="31" />
+          </div>
+          <div class="form-group dd-twice" style="display:none;">
+            <label>Second payday of the month</label>
+            <input type="number" id="dd-day2" placeholder="15" min="1" max="31" />
           </div>
         </div>
         <button class="btn btn-primary" id="dd-submit-btn" onclick="saveDirectDeposit()">Save direct deposit</button>
@@ -741,6 +820,31 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
 
       <div class="section-title">Bank sync</div>
       <div class="form-card" id="bank-sync-body"></div>
+
+      <div class="section-title">Safe to spend</div>
+      <div class="form-card">
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:500;">Cushion</div>
+            <div class="toggle-sub">Money you never want to touch. Safe to spend keeps this much aside.</div>
+          </div>
+          <input type="number" id="pref-cushion" class="inline-input" min="0" step="1" placeholder="0" onchange="setCushion(this.value)" />
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:500;">How far ahead to look</div>
+            <div class="toggle-sub">Used for the Budget cards and the Cash Flow chart.</div>
+          </div>
+          <select id="pref-cfwindow" class="mini-select" onchange="setCfWindow(this.value)">
+            <option value="30">30 days</option>
+            <option value="60">60 days</option>
+            <option value="90">90 days</option>
+          </select>
+        </div>
+        <div style="font-weight:500;margin:14px 0 4px;">Count in safe to spend</div>
+        <div class="toggle-sub" style="margin-bottom:6px;">Turn off accounts you don't want counted, like long-term savings.</div>
+        <div id="pref-cf-accounts"></div>
+      </div>
 
       <div class="section-title">Preferences</div>
       <div class="form-card">
@@ -825,6 +929,21 @@ input[type=checkbox] { width: 16px; height: 16px; padding: 0; accent-color: var(
   </main>
 </div>
 
+<!-- CONFLICT CHECK -->
+<div class="modal-overlay" id="conflict-modal">
+  <div class="modal-card wiz-modal-card">
+    <div class="modal-title" id="conflict-title">Heads up</div>
+    <div style="font-size:14px;line-height:1.6;margin-bottom:4px;" id="conflict-msg"></div>
+    <div class="cf-mini"><canvas id="conflict-chart"></canvas></div>
+    <div id="conflict-suggest"></div>
+    <div style="display:flex;gap:8px;margin-top:20px;flex-wrap:wrap;" id="conflict-buttons">
+      <button class="btn btn-secondary" onclick="conflictChangeDate()">Change date</button>
+      <button class="btn btn-danger" onclick="conflictSaveAnyway()">Save anyway</button>
+      <button class="btn btn-secondary" style="margin-left:auto;" onclick="conflictCancel()">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -865,12 +984,12 @@ const TABS2 = {
 };
 
 const TAB_HEADERS = {
-  [TABS2.accounts]:          [['Name','Balance','Color']],
+  [TABS2.accounts]:          [['Name','Balance','Color','CountInCashFlow']],
   [TABS2.categories]:        [['Name','Planned','Color']],
-  [TABS2.recurring]:         [['Name','Amount','Day','Account','Category','Frequency','PaidMonth']],
+  [TABS2.recurring]:         [['Name','Amount','Day','Account','Category','Frequency','PaidMonth','Phone','AcctLast4','NameOnAccount']],
   [TABS2.register]:          [['Date','Type','Description','Account','Category','Amount','Source']],
   [TABS2.debts]:             [['Name','Balance','MinDue','Limit','Day','Status']],
-  [TABS2.directDeposits]:    [['Name','Amount','Account','Frequency','NextDate']],
+  [TABS2.directDeposits]:    [['Name','Amount','Account','Frequency','NextDate','Day1','Day2']],
   [TABS2.scheduledPayments]: [['DebtName','Amount','Account','Date']],
   [TABS2.recurringIgnore]:   [['Name']],
   [TABS2.history]:           [['Month','Income','Charges','Surplus','CategoryBreakdown']],
@@ -940,6 +1059,10 @@ let ui = {
   editingDebt: null,
   editingAccount: null,
   editingShift: null,
+  whatIf: 0,
+  cfWindow: 0,
+  cfAccount: '',
+  cfHome: null,
   email: '',
   givenName: '',
   wiz: null,
@@ -1462,12 +1585,12 @@ async function loadAllDataFromSheet() {
     readSheet(TABS2.tips), readSheet(TABS2.cashDeposits), readSheet(TABS2.payouts), readSheet(TABS2.allotments),
     readSheet(TABS2.goals), readSheet(TABS2.budgetMonths), readSheet(TABS2.merchantRules), readSheet(TABS2.plaidMap)
   ]);
-  data.accounts = accounts.map(r => ({ name: r[0], balance: parseFloat(r[1]) || 0, color: r[2] || ACCOUNT_COLORS[0] }));
+  data.accounts = accounts.map(r => ({ name: r[0], balance: parseFloat(r[1]) || 0, color: r[2] || ACCOUNT_COLORS[0], countInCashFlow: String(r[3] === undefined ? '' : r[3]).toUpperCase() !== 'FALSE' }));
   data.categories = categories.map((r, i) => ({ name: r[0], planned: parseFloat(r[1]) || 0, color: r[2] || PIE_COLORS[i % PIE_COLORS.length] }));
-  data.recurring = recurring.map(r => ({ name: r[0], amount: parseFloat(r[1]) || 0, day: parseInt(r[2]) || 1, account: r[3] || '', category: r[4] || '', freq: r[5] || 'Monthly', paidMonth: r[6] || '' }));
+  data.recurring = recurring.map(r => ({ name: r[0], amount: parseFloat(r[1]) || 0, day: parseInt(r[2]) || 1, account: r[3] || '', category: r[4] || '', freq: r[5] || 'Monthly', paidMonth: r[6] || '', phone: r[7] || '', last4: r[8] === undefined ? '' : String(r[8]), acctName: r[9] || '' }));
   data.transactions = register.map(r => ({ date: r[0], type: r[1], desc: r[2], account: r[3], category: r[4] || '', amount: parseFloat(r[5]) || 0, source: r[6] || '' }));
   data.debts = debts.map(r => ({ name: r[0], balance: parseFloat(r[1]) || 0, min: parseFloat(r[2]) || 0, limit: parseFloat(r[3]) || 0, day: parseInt(r[4]) || 1, status: r[5] || '' }));
-  data.directDeposits = directDeposits.map(r => ({ name: r[0], amount: parseFloat(r[1]) || 0, account: r[2] || '', freq: r[3] || 'Biweekly', nextDate: r[4] || '' }));
+  data.directDeposits = directDeposits.map(r => ({ name: r[0], amount: parseFloat(r[1]) || 0, account: r[2] || '', freq: r[3] || 'Biweekly', nextDate: r[4] || '', day1: parseInt(r[5], 10) || 0, day2: parseInt(r[6], 10) || 0 }));
   data.scheduledPayments = scheduled.map(r => ({ debtName: r[0], amount: parseFloat(r[1]) || 0, account: r[2] || '', date: r[3] || '' }));
   data.recurringIgnore = ignore.map(r => r[0]).filter(Boolean);
   data.history = history.map(r => { let breakdown = {}; try { breakdown = JSON.parse(r[4] || '{}'); } catch (e) {} return { month: r[0], income: parseFloat(r[1]) || 0, charges: parseFloat(r[2]) || 0, surplus: parseFloat(r[3]) || 0, breakdown }; });
@@ -1504,7 +1627,9 @@ function showScreen(name) {
   const tab = name === 'queue' ? 'settings' : name;
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.toggle('active', t.dataset.screen === tab));
   toggleUserMenu(true);
+  if (name !== 'cashflow' && ui.whatIf) { ui.whatIf = 0; renderCashCards(); }
   if (name === 'queue') renderQueue();
+  if (name === 'cashflow') renderCashFlow();
   if (name === 'tips') renderTips();
 }
 
@@ -1525,6 +1650,9 @@ function renderAll() {
   renderBankSync();
   renderActivity();
   renderIdentity();
+  renderCashFlowSettings();
+  renderCashCards();
+  if (document.getElementById('screen-cashflow').classList.contains('active')) renderCashFlow();
 }
 
 function populateAccountSelects() {
@@ -1728,33 +1856,57 @@ function removeCategory(i) {
 }
 
 /* RECURRING CHARGES */
-function saveRecurring() {
-  const existing = ui.editingRecurring !== null ? data.recurring[ui.editingRecurring] : null;
+function recurringRow(r) {
+  return [r.name, r.amount, r.day, r.account, r.category, r.freq, r.paidMonth || '', r.phone || '', r.last4 || '', r.acctName || ''];
+}
+
+function saveRecurring(opts) {
+  const editIdx = ui.editingRecurring;
+  const existing = editIdx !== null ? data.recurring[editIdx] : null;
+  const last4 = document.getElementById('rec-last4').value.trim();
   const item = {
     name: document.getElementById('rec-name').value.trim(),
     amount: parseFloat(document.getElementById('rec-amount').value) || 0,
-    day: parseInt(document.getElementById('rec-day').value) || 1,
+    day: Math.min(31, Math.max(1, parseInt(document.getElementById('rec-day').value) || 1)),
     account: document.getElementById('rec-account').value,
     category: document.getElementById('rec-category').value,
     freq: document.getElementById('rec-freq').value,
-    paidMonth: existing ? existing.paidMonth : ''
+    paidMonth: existing ? existing.paidMonth : '',
+    phone: document.getElementById('rec-phone').value.trim(),
+    last4,
+    acctName: document.getElementById('rec-acctname').value.trim()
   };
+  // From the fix-it card: a new due day that already passed this month
+  // starts next month, so this month's charge isn't counted twice.
+  if (opts && opts.fromFix && item.freq === 'Monthly' && cfStartsNextMonth(opts.oldDay, item.day)) item.paidMonth = monthKey(parseYMD(localToday()));
   if (!item.name) { toast('Enter a name first.', 'error'); return; }
-  const row = [item.name, item.amount, item.day, item.account, item.category, item.freq, item.paidMonth];
-  if (ui.editingRecurring !== null) {
-    data.recurring[ui.editingRecurring] = item;
-    updateRow(TABS2.recurring, ui.editingRecurring, row);
-    ui.editingRecurring = null;
-    document.getElementById('rec-cancel-btn').style.display = 'none';
-    document.getElementById('recurring-form-title').textContent = 'Add a recurring charge';
-  } else {
-    data.recurring.push(item);
-    appendRow(TABS2.recurring, row);
-  }
-  ['rec-name','rec-amount','rec-day'].forEach(id => document.getElementById(id).value = '');
-  renderRecurring();
-  renderBudget();
-  toast('Saved.', 'success');
+  if (last4 && !/^\d{4}$/.test(last4)) { toast('Account last 4 must be exactly 4 digits.', 'error'); document.getElementById('rec-last4').focus(); return; }
+  const commit = () => {
+    if (editIdx !== null) {
+      data.recurring[editIdx] = item;
+      updateRow(TABS2.recurring, editIdx, recurringRow(item));
+      ui.editingRecurring = null;
+      document.getElementById('rec-cancel-btn').style.display = 'none';
+      document.getElementById('recurring-form-title').textContent = 'Add a recurring charge';
+    } else {
+      data.recurring.push(item);
+      appendRow(TABS2.recurring, recurringRow(item));
+    }
+    ['rec-name','rec-amount','rec-day','rec-phone','rec-last4','rec-acctname'].forEach(id => document.getElementById(id).value = '');
+    renderRecurring();
+    renderBudget();
+    toast('Saved.', 'success');
+  };
+  const list = data.recurring.slice();
+  if (editIdx !== null) list[editIdx] = item; else list.push(item);
+  cfGuard({
+    kind: 'recurring',
+    after: { recurring: list },
+    before: editIdx !== null ? {} : {},
+    recIndex: editIdx !== null ? editIdx : list.length - 1,
+    label: item.name,
+    dateField: 'rec-day'
+  }, commit);
 }
 
 function editRecurring(i) {
@@ -1765,6 +1917,9 @@ function editRecurring(i) {
   document.getElementById('rec-account').value = r.account;
   document.getElementById('rec-category').value = r.category || '';
   document.getElementById('rec-freq').value = r.freq;
+  document.getElementById('rec-phone').value = r.phone || '';
+  document.getElementById('rec-last4').value = r.last4 || '';
+  document.getElementById('rec-acctname').value = r.acctName || '';
   ui.editingRecurring = i;
   document.getElementById('rec-cancel-btn').style.display = 'inline-flex';
   document.getElementById('recurring-form-title').textContent = 'Edit recurring charge';
@@ -1773,7 +1928,7 @@ function editRecurring(i) {
 
 function cancelEditRecurring() {
   ui.editingRecurring = null;
-  ['rec-name','rec-amount','rec-day'].forEach(id => document.getElementById(id).value = '');
+  ['rec-name','rec-amount','rec-day','rec-phone','rec-last4','rec-acctname'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('rec-cancel-btn').style.display = 'none';
   document.getElementById('recurring-form-title').textContent = 'Add a recurring charge';
 }
@@ -1829,6 +1984,19 @@ function renderAccountChips() {
 }
 
 function addTransaction() {
+  const type = document.getElementById('txn-type').value;
+  const date = document.getElementById('txn-date').value || localToday();
+  const desc = document.getElementById('txn-desc').value.trim();
+  const amount = parseFloat(document.getElementById('txn-amount').value) || 0;
+  const account = document.getElementById('txn-account').value;
+  if (type === 'expense' && desc && amount > 0 && date >= localToday()) {
+    cfGuard({ kind: 'oneTime', extra: [{ date, label: desc, amount: -amount, account, source: 'new' }], label: desc, dateField: 'txn-date' }, addTransactionNow);
+    return;
+  }
+  addTransactionNow();
+}
+
+function addTransactionNow() {
   const type = document.getElementById('txn-type').value;
   const date = document.getElementById('txn-date').value || new Date().toISOString().slice(0,10);
   const desc = document.getElementById('txn-desc').value.trim();
@@ -2138,12 +2306,18 @@ function submitPayModal() {
     toast('Payment logged.', 'success');
   } else if (payModalCtx.kind === 'debt-schedule') {
     const d = data.debts[payModalCtx.index];
-    const date = document.getElementById('pay-date').value || new Date().toISOString().slice(0,10);
+    const date = document.getElementById('pay-date').value || localToday();
     const s = { debtName: d.name, amount, account, date };
-    data.scheduledPayments.push(s);
-    appendRow(TABS2.scheduledPayments, [s.debtName, s.amount, s.account, s.date]);
-    renderDebts();
-    toast('Payment scheduled.', 'success');
+    const commit = () => {
+      data.scheduledPayments.push(s);
+      appendRow(TABS2.scheduledPayments, [s.debtName, s.amount, s.account, s.date]);
+      renderDebts();
+      renderCashCards();
+      toast('Payment scheduled.', 'success');
+      closePayModal();
+    };
+    cfGuard({ kind: 'oneTime', after: { scheduledPayments: data.scheduledPayments.concat([s]) }, label: d.name + ' payment', dateField: 'pay-date' }, commit);
+    return;
   }
   closePayModal();
 }
@@ -2164,7 +2338,8 @@ function saveAccount() {
   const item = {
     name: document.getElementById('acc-name').value.trim(),
     balance: parseFloat(document.getElementById('acc-balance').value) || 0,
-    color: ui.settingsSelectedColor || ACCOUNT_COLORS[0]
+    color: ui.settingsSelectedColor || ACCOUNT_COLORS[0],
+    countInCashFlow: ui.editingAccount !== null ? data.accounts[ui.editingAccount].countInCashFlow !== false : true
   };
   if (!item.name) { toast('Enter an account name first.', 'error'); return; }
   const row = [item.name, item.balance, item.color];
@@ -2232,30 +2407,47 @@ function renderSettings() {
 }
 
 /* DIRECT DEPOSIT */
+function ddRow(d) { return [d.name, d.amount, d.account, d.freq, d.nextDate, d.day1 || '', d.day2 || '']; }
+
+function onDdFreqChange() {
+  const twice = document.getElementById('dd-freq').value === 'Twice a month';
+  document.querySelectorAll('.dd-twice').forEach(el => el.style.display = twice ? 'flex' : 'none');
+}
+
 function saveDirectDeposit() {
+  const editIdx = ui.editingDirectDeposit !== null && ui.editingDirectDeposit !== undefined ? ui.editingDirectDeposit : null;
   const item = {
     name: document.getElementById('dd-name').value.trim(),
     amount: parseFloat(document.getElementById('dd-amount').value) || 0,
     account: document.getElementById('dd-account').value,
     freq: document.getElementById('dd-freq').value,
-    nextDate: document.getElementById('dd-next-date').value
+    nextDate: document.getElementById('dd-next-date').value,
+    day1: Math.min(31, parseInt(document.getElementById('dd-day1').value, 10) || 0),
+    day2: Math.min(31, parseInt(document.getElementById('dd-day2').value, 10) || 0)
   };
   if (!item.name) { toast('Enter a name first.', 'error'); return; }
-  const row = [item.name, item.amount, item.account, item.freq, item.nextDate];
-  if (ui.editingDirectDeposit !== null && ui.editingDirectDeposit !== undefined) {
-    data.directDeposits[ui.editingDirectDeposit] = item;
-    updateRow(TABS2.directDeposits, ui.editingDirectDeposit, row);
-    ui.editingDirectDeposit = null;
-    document.getElementById('dd-cancel-btn').style.display = 'none';
-    document.getElementById('dd-form-title').textContent = 'Add a direct deposit';
-  } else {
-    data.directDeposits.push(item);
-    appendRow(TABS2.directDeposits, row);
-  }
-  ['dd-name','dd-amount','dd-next-date'].forEach(id => document.getElementById(id).value = '');
-  renderDirectDeposits();
-  renderBudget();
-  toast('Saved.', 'success');
+  const commit = () => {
+    if (editIdx !== null) {
+      data.directDeposits[editIdx] = item;
+      updateRow(TABS2.directDeposits, editIdx, ddRow(item));
+      ui.editingDirectDeposit = null;
+      document.getElementById('dd-cancel-btn').style.display = 'none';
+      document.getElementById('dd-form-title').textContent = 'Add a direct deposit';
+    } else {
+      data.directDeposits.push(item);
+      appendRow(TABS2.directDeposits, ddRow(item));
+    }
+    ['dd-name','dd-amount','dd-next-date','dd-day1','dd-day2'].forEach(id => document.getElementById(id).value = '');
+    renderDirectDeposits();
+    renderBudget();
+    toast('Saved.', 'success');
+  };
+  const old = editIdx !== null ? data.directDeposits[editIdx] : null;
+  if (old && normalizedIncomeMonthly(item) < normalizedIncomeMonthly(old) - 0.005) {
+    const list = data.directDeposits.slice();
+    list[editIdx] = item;
+    cfGuard({ kind: 'income', after: { directDeposits: list }, label: item.name, dateField: 'dd-amount' }, commit);
+  } else commit();
 }
 
 function editDirectDeposit(i) {
@@ -2265,6 +2457,9 @@ function editDirectDeposit(i) {
   document.getElementById('dd-account').value = d.account;
   document.getElementById('dd-freq').value = d.freq;
   document.getElementById('dd-next-date').value = d.nextDate || '';
+  document.getElementById('dd-day1').value = d.day1 || '';
+  document.getElementById('dd-day2').value = d.day2 || '';
+  onDdFreqChange();
   ui.editingDirectDeposit = i;
   document.getElementById('dd-cancel-btn').style.display = 'inline-flex';
   document.getElementById('dd-form-title').textContent = 'Edit direct deposit';
@@ -2273,17 +2468,25 @@ function editDirectDeposit(i) {
 
 function cancelEditDirectDeposit() {
   ui.editingDirectDeposit = null;
-  ['dd-name','dd-amount','dd-next-date'].forEach(id => document.getElementById(id).value = '');
+  ['dd-name','dd-amount','dd-next-date','dd-day1','dd-day2'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('dd-cancel-btn').style.display = 'none';
   document.getElementById('dd-form-title').textContent = 'Add a direct deposit';
 }
 
 function deleteDirectDeposit(i) {
-  if (!confirm('Delete this direct deposit?')) return;
-  data.directDeposits.splice(i, 1);
-  deleteSheetRow(TABS2.directDeposits, i);
-  renderDirectDeposits();
-  renderBudget();
+  const commit = () => {
+    data.directDeposits.splice(i, 1);
+    deleteSheetRow(TABS2.directDeposits, i);
+    renderDirectDeposits();
+    renderBudget();
+  };
+  const list = data.directDeposits.filter((_, j) => j !== i);
+  if (!cfWouldConflict({ kind: 'income', after: { directDeposits: list } })) {
+    if (!confirm('Delete this direct deposit?')) return;
+    commit();
+    return;
+  }
+  cfGuard({ kind: 'income', after: { directDeposits: list }, label: data.directDeposits[i].name }, commit);
 }
 
 function renderDirectDeposits() {
@@ -3122,6 +3325,7 @@ async function syncNow() {
     renderBankSync();
     updateQueueBadges();
     if (document.getElementById('screen-queue').classList.contains('active')) renderQueue();
+    renderCashCards();
   }
 }
 
@@ -3934,6 +4138,741 @@ function wizAddGoal() {
   renderWizard();
   return true;
 }
+
+/* ============================================================
+   CASH FLOW (v3.7.0): what's safe to spend, day by day
+   ============================================================ */
+
+// Official help pages about changing a due date, matched against the bill
+// name. Only pages that were opened and confirmed on the company's own site
+// belong here, and no phone numbers. None could be opened during the v3.7.0
+// build, so the list starts empty and every bill shows the fallback text.
+// Entry format: { match: /verizon/i, name: 'Verizon', url: 'https://...' }
+const DUE_DATE_HELP = [];
+
+function cfCushion() { return Math.max(0, parseFloat(getMeta('Cushion', '0')) || 0); }
+function cfWindowDays() {
+  const w = parseInt(getMeta('CashFlowWindow', '30'), 10);
+  return [30, 60, 90].includes(w) ? w : 30;
+}
+function addDays(s, n) { const d = parseYMD(s); d.setDate(d.getDate() + n); return ymd(d); }
+function daysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
+function clampDay(y, m, day) { return ymd(new Date(y, m, Math.min(Math.max(1, day), daysInMonth(y, m)))); }
+function weekendToFriday(s) {
+  const d = parseYMD(s);
+  if (d.getDay() === 6) d.setDate(d.getDate() - 1);
+  else if (d.getDay() === 0) d.setDate(d.getDate() - 2);
+  return ymd(d);
+}
+function shortDate(s) { return parseYMD(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+function longDate(s) { return parseYMD(s).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); }
+function ordinal(n) { return n + daySuffix(n); }
+function money(n) { return fmt(Math.round(n)).replace('.00', ''); }
+function eachMonth(start, end, fn) {
+  const s = parseYMD(start), e = parseYMD(end);
+  let y = s.getFullYear(), m = s.getMonth();
+  while (y < e.getFullYear() || (y === e.getFullYear() && m <= e.getMonth())) {
+    fn(y, m);
+    if (++m > 11) { m = 0; y++; }
+  }
+}
+function cfNameMatch(a, b) {
+  a = normName(a); b = normName(b);
+  return !!a && !!b && (a.includes(b) || b.includes(a));
+}
+function cssVar(name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+
+function cfScenario(o) {
+  o = o || {};
+  return {
+    accounts: o.accounts || data.accounts,
+    recurring: o.recurring || data.recurring,
+    directDeposits: o.directDeposits || data.directDeposits,
+    debts: o.debts || data.debts,
+    scheduledPayments: o.scheduledPayments || data.scheduledPayments,
+    payouts: o.payouts || data.payouts,
+    transactions: data.transactions,
+    categories: data.categories
+  };
+}
+
+function cfStartBalance(account, sc) {
+  sc = sc || cfScenario();
+  if (account) {
+    const a = sc.accounts.find(x => x.name === account);
+    return a ? round2(a.balance) : 0;
+  }
+  const cash = earnsTips() && countCashOnHand() ? cashOnHand() : 0;
+  return round2(sum(sc.accounts.filter(a => a.countInCashFlow !== false), a => a.balance) + cash);
+}
+
+// Everyday categories: a planned amount, and no recurring charge points at them.
+function cfEverydayPlan(sc) {
+  const recCats = new Set(sc.recurring.map(r => r.category).filter(Boolean));
+  const cats = sc.categories.filter(c => c.planned > 0 && !recCats.has(c.name));
+  return { cats, total: round2(sum(cats, c => c.planned)) };
+}
+
+// One entry per day: { date, events: [{label, amount, source}], everyday, endBalance }.
+// Options: startDate, days, extraItems, excludeItems (keys like 'rec:3'),
+// account (single-account mode), scenario (data with a change applied),
+// skipPast (keys whose missed dates this month are left out).
+function projectBalances(opts) {
+  opts = opts || {};
+  const sc = opts.scenario || cfScenario();
+  const start = opts.startDate || localToday();
+  const days = opts.days || cfWindowDays();
+  const end = addDays(start, days - 1);
+  const acct = opts.account || '';
+  const exclude = new Set(opts.excludeItems || []);
+  const skipPast = new Set(opts.skipPast || []);
+  const inAcct = a => !acct || a === acct;
+  const curMk = start.slice(0, 7);
+  const items = [];
+
+  // Paydays
+  sc.directDeposits.forEach((d, i) => {
+    const key = 'dd:' + i;
+    if (exclude.has(key) || !inAcct(d.account) || !(d.amount > 0)) return;
+    const raw = new Set();
+    const from = addDays(start, -2), to = addDays(end, 2);
+    if (d.freq === 'Weekly' || d.freq === 'Biweekly') {
+      if (!d.nextDate) return;
+      const step = d.freq === 'Weekly' ? 7 : 14;
+      let cur = d.nextDate;
+      while (cur < from) cur = addDays(cur, step);
+      for (; cur <= to; cur = addDays(cur, step)) raw.add(cur);
+    } else if (d.freq === 'Twice a month') {
+      eachMonth(from, to, (y, m) => { raw.add(clampDay(y, m, d.day1 || 1)); raw.add(clampDay(y, m, d.day2 || 15)); });
+    } else {
+      if (!d.nextDate) return;
+      const day = parseYMD(d.nextDate).getDate();
+      eachMonth(from, to, (y, m) => { const dt = clampDay(y, m, day); if (dt >= d.nextDate) raw.add(dt); });
+    }
+    [...raw].map(weekendToFriday).filter(dt => dt >= start && dt <= end)
+      .forEach(dt => items.push({ date: dt, label: d.name, amount: d.amount, source: 'income', key, matchType: 'deposit' }));
+  });
+
+  // Expected school payouts (no account, so all-accounts view only)
+  if (!acct) sc.payouts.forEach((p, i) => {
+    if (p.received || !p.expectedDate || exclude.has('po:' + i)) return;
+    if (p.expectedDate >= start && p.expectedDate <= end) items.push({ date: p.expectedDate, label: p.type + ' payout', amount: p.amount, source: 'payout', key: 'po:' + i });
+  });
+
+  // Recurring charges
+  sc.recurring.forEach((r, i) => {
+    const key = 'rec:' + i;
+    if (exclude.has(key) || !inAcct(r.account) || !(r.amount > 0) || r.freq === 'Annual') return;
+    const dates = [];
+    if (r.freq === 'Weekly' || r.freq === 'Biweekly') {
+      const step = r.freq === 'Weekly' ? 7 : 14;
+      const s0 = parseYMD(start);
+      let cur = clampDay(s0.getFullYear(), s0.getMonth(), r.day);
+      while (cur >= start) cur = addDays(cur, -step);
+      for (cur = addDays(cur, step); cur <= end; cur = addDays(cur, step)) dates.push(cur);
+    } else {
+      eachMonth(curMk + '-01', end, (y, m) => dates.push(clampDay(y, m, r.day)));
+    }
+    dates.forEach(dt => {
+      if (r.freq === 'Monthly' && r.paidMonth === dt.slice(0, 7)) return;
+      if (dt < start && (dt.slice(0, 7) !== curMk || skipPast.has(key))) return;
+      items.push({ date: dt, label: r.name, amount: -r.amount, source: 'bill', key, recIndex: i, matchType: 'expense' });
+    });
+  });
+
+  // Debt minimums, unless a payment is already scheduled that month
+  if (!acct) sc.debts.forEach((d, i) => {
+    const key = 'debt:' + i;
+    if (exclude.has(key) || !(d.min > 0) || !(d.balance > 0)) return;
+    eachMonth(curMk + '-01', end, (y, m) => {
+      const dt = clampDay(y, m, d.day);
+      const mk = dt.slice(0, 7);
+      if (sc.scheduledPayments.some(p => p.debtName === d.name && String(p.date).slice(0, 7) === mk)) return;
+      items.push({ date: dt, label: d.name + ' minimum', amount: -d.min, source: 'debt', key, matchType: 'expense', matchName: d.name });
+    });
+  });
+
+  // Scheduled debt payments
+  sc.scheduledPayments.forEach((p, i) => {
+    if (exclude.has('sp:' + i) || !inAcct(p.account)) return;
+    if (p.date >= start && p.date <= end) items.push({ date: p.date, label: p.debtName + ' payment', amount: -p.amount, source: 'scheduled', key: 'sp:' + i });
+  });
+
+  (opts.extraItems || []).forEach(x => {
+    if (acct && x.account && x.account !== acct) return;
+    if (x.date >= start && x.date <= end) items.push(Object.assign({ source: 'extra' }, x));
+  });
+
+  // Anything already in the Register (amount within 10%, within 3 days,
+  // similar name) is done and comes off, so nothing counts twice.
+  const used = new Set();
+  items.forEach(it => {
+    if (!it.matchType) return;
+    const amt = Math.abs(it.amount);
+    const hit = sc.transactions.find(t => !used.has(t) && t.type === it.matchType &&
+      Math.abs(t.amount - amt) <= amt * 0.10 && dayDiff(t.date, it.date) <= 3 && cfNameMatch(t.desc, it.matchName || it.label));
+    if (hit) { used.add(hit); it.done = true; }
+  });
+
+  // A bill whose date already passed with no match is due today.
+  const byDate = {};
+  items.filter(it => !it.done).forEach(it => {
+    let date = it.date, label = it.label;
+    if (date < start) { date = start; label += ' (not paid yet)'; }
+    (byDate[date] = byDate[date] || []).push({ label, amount: round2(it.amount), source: it.source, key: it.key, recIndex: it.recIndex });
+  });
+
+  const plan = cfEverydayPlan(sc);
+  const names = new Set(plan.cats.map(c => c.name));
+  const s0 = parseYMD(start);
+  const spent = sum(sc.transactions.filter(t => t.type === 'expense' && String(t.date).slice(0, 7) === curMk && names.has(t.category)), t => t.amount);
+  const daysLeft = daysInMonth(s0.getFullYear(), s0.getMonth()) - s0.getDate() + 1;
+  const curDaily = Math.max(0, plan.total - spent) / daysLeft;
+  const everydayFor = dt => {
+    if (acct || !plan.total) return 0;
+    if (dt.slice(0, 7) === curMk) return curDaily;
+    const d = parseYMD(dt);
+    return plan.total / daysInMonth(d.getFullYear(), d.getMonth());
+  };
+
+  const startBalance = cfStartBalance(acct, sc);
+  let bal = startBalance;
+  const out = [];
+  for (let k = 0; k < days; k++) {
+    const dt = addDays(start, k);
+    const events = byDate[dt] || [];
+    const everyday = round2(everydayFor(dt));
+    bal = bal + sum(events, e => e.amount) - everyday;
+    out.push({ date: dt, events, everyday, endBalance: round2(bal) });
+  }
+  out.startBalance = startBalance;
+  return out;
+}
+
+// The bill behind a low point: the biggest charge on that day, or on the
+// closest day before it that had one.
+function cfCauseAt(days, idx) {
+  for (let i = idx; i >= 0; i--) {
+    const neg = days[i].events.filter(e => e.amount < 0).sort((a, b) => a.amount - b.amount);
+    if (neg.length) return neg[0];
+  }
+  return null;
+}
+
+function cfSummary(days, cushion) {
+  let li = 0;
+  days.forEach((d, i) => { if (d.endBalance < days[li].endBalance) li = i; });
+  const low = days[li] || { endBalance: days.startBalance, date: localToday() };
+  const cause = days.length ? cfCauseAt(days, li) : null;
+  return {
+    start: days.startBalance,
+    low: low.endBalance,
+    lowDate: low.date,
+    cause: cause ? cause.label.replace(' (not paid yet)', '') : '',
+    safe: Math.max(0, round2(low.endBalance - cushion))
+  };
+}
+
+// Runs of days below the cushion. With a "before" projection, only runs that
+// are new or deeper than before count.
+function cfStretches(days, cushion, before) {
+  const runs = [];
+  let cur = null;
+  days.forEach((d, i) => {
+    if (d.endBalance < cushion - 0.005) {
+      if (!cur) cur = { startIdx: i, endIdx: i, start: d.date, end: d.date, low: d.endBalance, lowDate: d.date, worse: false };
+      cur.endIdx = i; cur.end = d.date;
+      if (d.endBalance < cur.low) { cur.low = d.endBalance; cur.lowDate = d.date; }
+      if (!before || before[i].endBalance >= cushion - 0.005 || d.endBalance < before[i].endBalance - 0.005) cur.worse = true;
+    } else if (cur) { runs.push(cur); cur = null; }
+  });
+  if (cur) runs.push(cur);
+  return runs.filter(r => r.worse);
+}
+
+function cfMonthlyGap(sc) {
+  const income = sum(sc.directDeposits, d => normalizedIncomeMonthly(d));
+  const bills = sum(sc.recurring, r => normalizedMonthly(r));
+  const mins = sum(sc.debts.filter(d => d.balance > 0), d => d.min);
+  return round2(income - bills - mins - cfEverydayPlan(sc).total);
+}
+
+// Lowest point of each pay cycle. Returns a monthly drop if it keeps falling.
+function cfDecline(days) {
+  const paydays = [];
+  days.forEach((d, i) => { if (d.events.some(e => e.source === 'income')) paydays.push(i); });
+  if (paydays.length < 4) return 0;
+  const mins = [];
+  for (let k = 0; k + 1 < paydays.length; k++) {
+    let m = Infinity;
+    for (let i = paydays[k]; i < paydays[k + 1]; i++) m = Math.min(m, days[i].endBalance);
+    mins.push({ m, i: paydays[k] });
+  }
+  for (let k = 1; k < mins.length; k++) if (!(mins[k].m < mins[k - 1].m - 1)) return 0;
+  const months = (mins[mins.length - 1].i - mins[0].i) / 30.4;
+  return months > 0 ? round2((mins[0].m - mins[mins.length - 1].m) / months) : 0;
+}
+
+function cfTypical(nums) {
+  const s = nums.slice().sort((a, b) => a - b);
+  return s[Math.floor((s.length - 1) / 2)];
+}
+
+// Decide whether a change leaves you short, and what kind of problem it is.
+function cfAnalyze(change) {
+  const cushion = cfCushion();
+  const winDays = change.kind === 'oneTime' ? 90 : 180;
+  const scBefore = cfScenario(change.before);
+  const scAfter = cfScenario(change.after);
+  const before = projectBalances({ days: winDays, scenario: scBefore, excludeItems: change.excludeBefore });
+  const after = projectBalances({ days: winDays, scenario: scAfter, extraItems: change.extra });
+  const stretches = cfStretches(after, cushion, change.noBase ? null : before);
+  if (!stretches.length) return null;
+  const first = stretches[0];
+  const res = { kind: change.kind, before, after, stretches, cushion };
+  const gap = cfMonthlyGap(scAfter);
+  const decline = change.kind === 'oneTime' ? 0 : cfDecline(after);
+  if (change.kind === 'oneTime') res.type = 'dip';
+  else if (gap < 0 || decline > 0) { res.type = 'money'; res.gap = gap < 0 ? -gap : decline; }
+  else if (stretches.length >= 2) {
+    res.type = 'timing';
+    res.fromDay = cfTypical(stretches.map(s => parseYMD(s.start).getDate()));
+    res.toDay = cfTypical(stretches.map(s => parseYMD(s.end).getDate()));
+  } else res.type = 'dip';
+  res.short = round2(cushion - first.low);
+  res.first = first;
+  const next = after[first.endIdx + 1];
+  res.untilPayday = !!(next && next.events.some(e => e.source === 'income'));
+  res.openEnded = first.endIdx === after.length - 1;
+  return res;
+}
+
+function cfMessage(res, lead) {
+  const f = res.first;
+  lead = lead || 'This puts you';
+  if (res.type === 'money') return `${lead} <b>${money(res.gap)} behind every month</b>, starting ${shortDate(f.start)}, and it keeps growing. Your income doesn't cover it.`;
+  if (res.type === 'timing') {
+    const range = res.fromDay === res.toDay ? 'around the ' + ordinal(res.fromDay) : `around the ${ordinal(res.fromDay)} to the ${ordinal(res.toDay)}`;
+    return `${lead === 'This puts you' ? 'This will put you' : 'You will be'} short <b>every month, ${range}</b>. You can afford it overall, but it's due before you get paid.`;
+  }
+  const when = f.start === f.end ? `on ${shortDate(f.start)}` : (res.openEnded ? `starting ${shortDate(f.start)}` : `from ${shortDate(f.start)} to ${shortDate(f.end)}`);
+  return `${lead} <b>${money(res.short)} short ${when}</b>${res.untilPayday ? ', until your next paycheck' : ''}.`;
+}
+
+function cfTitle(res) {
+  if (res.type === 'money') return "Your income doesn't cover this";
+  if (res.type === 'timing') return 'This is due before payday';
+  return 'This leaves you short for a bit';
+}
+
+/* ---- Better due date (fix-it card) ---- */
+function cfBestDays(recIndex, list) {
+  const cushion = cfCushion();
+  const before = projectBalances({ days: 180, scenario: cfScenario({ recurring: list }), excludeItems: ['rec:' + recIndex] });
+  const paydays = new Set();
+  before.forEach(d => { if (d.events.some(e => e.source === 'income')) paydays.add(parseYMD(d.date).getDate()); });
+  const cur = list[recIndex].day;
+  const ok = [];
+  for (let day = 1; day <= 28; day++) {
+    const l = list.slice();
+    l[recIndex] = Object.assign({}, l[recIndex], { day });
+    // A new due day only applies from the next time it comes around.
+    const p = projectBalances({ days: 180, scenario: cfScenario({ recurring: l }), skipPast: ['rec:' + recIndex] });
+    if (!cfStretches(p, cushion, before).length) ok.push(day);
+  }
+  const afterPay = day => [...paydays].some(pd => { const diff = (day - pd + 31) % 31; return diff >= 1 && diff <= 5; }) ? 1 : 0;
+  ok.sort((a, b) => (afterPay(b) - afterPay(a)) || (Math.abs(a - cur) - Math.abs(b - cur)) || (a - b));
+  return ok.slice(0, 2);
+}
+
+function cfHelpLink(name) {
+  const h = DUE_DATE_HELP.find(x => x.match.test(name || ''));
+  return h ? `<a href="${esc(h.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);">${esc(h.name)} help: changing your due date</a>` : 'Find the number on your bill or in the company\'s app.';
+}
+
+function cfFixCard(bill, best) {
+  const parts = ["Hi, I'd like to change my payment due date."];
+  if (bill.last4 && bill.acctName) parts.push(`My account ends in <b>${esc(bill.last4)}</b>, under <b>${esc(bill.acctName)}</b>.`);
+  else if (bill.last4) parts.push(`My account ends in <b>${esc(bill.last4)}</b>.`);
+  else if (bill.acctName) parts.push(`The account is under <b>${esc(bill.acctName)}</b>.`);
+  parts.push(`Could you move it to the <b>${ordinal(best[0])}</b> of the month?`);
+  const ask = best.length > 1 ? `Ask for the <b>${ordinal(best[0])}</b> or the <b>${ordinal(best[1])}</b>. Either one fixes it.` : `Ask for the <b>${ordinal(best[0])}</b>. That fixes it.`;
+  return `<div class="fix-card">
+    <div style="font-weight:600;font-size:14px;margin-bottom:8px;">${ask}</div>
+    <div style="margin-bottom:6px;">Call ${esc(bill.name)}: ${bill.phone ? `<a href="tel:${esc(bill.phone.replace(/[^0-9+]/g, ''))}" style="color:var(--accent);">${esc(bill.phone)}</a>` : cfHelpLink(bill.name)}</div>
+    ${bill.phone && DUE_DATE_HELP.some(x => x.match.test(bill.name)) ? `<div style="margin-bottom:6px;">${cfHelpLink(bill.name)}</div>` : ''}
+    <div class="fix-script" id="fix-script">${parts.join(' ')}</div>
+    <button class="btn btn-secondary btn-sm" onclick="copyFixScript()">Copy</button>
+    <ul style="margin:12px 0 0 18px;color:var(--muted);font-size:12px;">
+      <li>Some companies only let you change this once a year.</li>
+      <li>Your first bill after the change might be a different amount.</li>
+    </ul>
+    <button class="btn btn-primary btn-sm" style="margin-top:14px;" onclick="fixDone(${best[0]})">Done, it's changed</button>
+  </div>`;
+}
+
+function copyFixScript() {
+  const text = document.getElementById('fix-script').innerText;
+  const done = () => toast('Copied.', 'success');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+  else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) {}
+  ta.remove();
+}
+
+/* ---- Conflict popup ---- */
+let cfCtx = null;
+let cfMiniChart = null;
+
+function cfWouldConflict(change) {
+  try { return !!cfAnalyze(change); } catch (e) { return false; }
+}
+
+function cfGuard(change, commit) {
+  let res = null;
+  try { res = cfAnalyze(change); } catch (e) { console.error(e); }
+  if (!res) { commit(); return; }
+  cfCtx = { change, commit, res, mode: 'save' };
+  showConflict();
+}
+
+function showConflict() {
+  const { res, change, mode } = cfCtx;
+  document.getElementById('conflict-title').textContent = cfTitle(res);
+  document.getElementById('conflict-msg').innerHTML = cfMessage(res, mode === 'view' ? 'You will be' : 'This puts you');
+  let suggest = '';
+  const rec = change.recIndex !== undefined && change.after && change.after.recurring ? change.after.recurring[change.recIndex] : null;
+  if (res.type === 'money') {
+    suggest = `<div style="font-size:13px;">You'd need to cut about <b>${money(res.gap)} a month</b> somewhere for this to work.</div>`;
+  } else if (rec) {
+    const best = cfBestDays(change.recIndex, change.after.recurring);
+    if (best.length) suggest = cfFixCard(rec, best);
+    else {
+      const gap = Math.max(res.short, 1);
+      suggest = `<div style="font-size:13px;">No due date fixes this by itself. You'd need to cut about <b>${money(gap)} a month</b> somewhere for this to work.</div>`;
+    }
+  } else if (res.type === 'dip' && cfShiftable(change)) {
+    const fit = cfFirstFit(change);
+    suggest = `<div style="font-size:13px;">${fit ? `It fits if you wait until <b>${shortDate(fit)}</b>.` : "It doesn't fit anywhere in the next 60 days. Try a smaller amount."}</div>`;
+  } else if (res.type === 'timing') {
+    suggest = `<div style="font-size:13px;">Moving a bill's due date to a few days after payday can fix this.</div>`;
+  }
+  document.getElementById('conflict-suggest').innerHTML = suggest;
+  const btns = document.getElementById('conflict-buttons').children;
+  btns[0].style.display = mode === 'save' && change.dateField ? '' : 'none';
+  btns[1].style.display = mode === 'save' ? '' : 'none';
+  btns[2].textContent = mode === 'save' ? 'Cancel' : 'Close';
+  document.getElementById('conflict-modal').classList.add('open');
+  drawMiniChart(res);
+}
+
+// A one-time item can be moved: the new Register entry, or the scheduled
+// payment that was just added (the last one in the list).
+function cfShiftable(change) {
+  return change.kind === 'oneTime' && ((change.extra && change.extra.length === 1) || (change.after && change.after.scheduledPayments));
+}
+function cfWithDate(change, dt) {
+  if (change.extra) return Object.assign({}, change, { extra: [Object.assign({}, change.extra[0], { date: dt })] });
+  const list = change.after.scheduledPayments.slice();
+  list[list.length - 1] = Object.assign({}, list[list.length - 1], { date: dt });
+  return Object.assign({}, change, { after: Object.assign({}, change.after, { scheduledPayments: list }) });
+}
+function cfFirstFit(change) {
+  const base = change.extra ? change.extra[0].date : change.after.scheduledPayments[change.after.scheduledPayments.length - 1].date;
+  for (let k = 1; k <= 60; k++) {
+    const dt = addDays(base, k);
+    if (!cfAnalyze(cfWithDate(change, dt))) return dt;
+  }
+  return null;
+}
+
+function drawMiniChart(res) {
+  if (cfMiniChart) { cfMiniChart.destroy(); cfMiniChart = null; }
+  if (typeof Chart === 'undefined') return;
+  const n = Math.min(res.after.length, Math.max(45, res.first.endIdx + 10));
+  const b = res.before.slice(0, n), a = res.after.slice(0, n);
+  const shortIdx = new Set();
+  res.stretches.forEach(s => { for (let i = s.startIdx; i <= s.endIdx && i < n; i++) shortIdx.add(i); });
+  const danger = cssVar('--danger'), muted = cssVar('--muted'), accent = cssVar('--accent');
+  cfMiniChart = new Chart(document.getElementById('conflict-chart'), {
+    type: 'line',
+    data: {
+      labels: a.map(d => shortDate(d.date)),
+      datasets: [
+        { label: 'Before', data: b.map(d => d.endBalance), borderColor: muted, borderWidth: 1.5, pointRadius: 0, tension: 0.2 },
+        { label: 'After', data: a.map(d => d.endBalance), borderColor: accent, borderWidth: 2, tension: 0,
+          pointRadius: a.map((d, i) => shortIdx.has(i) ? 3 : 0), pointBackgroundColor: danger,
+          segment: { borderColor: c => (c.p0.parsed.y < res.cushion || c.p1.parsed.y < res.cushion) ? danger : undefined, borderDash: c => (c.p0.parsed.y < res.cushion || c.p1.parsed.y < res.cushion) ? [6, 4] : undefined } },
+        { label: 'Zero', data: a.map(() => 0), borderColor: muted, borderDash: [3, 3], borderWidth: 1, pointRadius: 0 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: true, labels: { color: muted, boxWidth: 12, filter: i => i.datasetIndex < 2 } }, tooltip: { enabled: false } },
+      scales: { x: { ticks: { color: muted, maxTicksLimit: 6 }, grid: { display: false } }, y: { ticks: { color: muted, callback: v => money(v) }, grid: { color: cssVar('--border') } } }
+    }
+  });
+}
+
+function closeConflict() {
+  document.getElementById('conflict-modal').classList.remove('open');
+  if (cfMiniChart) { cfMiniChart.destroy(); cfMiniChart = null; }
+}
+function conflictChangeDate() {
+  const f = cfCtx && cfCtx.change.dateField;
+  closeConflict();
+  cfCtx = null;
+  if (f) { const el = document.getElementById(f); el.focus(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+}
+function conflictSaveAnyway() {
+  const ctx = cfCtx;
+  closeConflict();
+  cfCtx = null;
+  if (ctx) { ctx.commit(); renderCashCards(); }
+}
+function conflictCancel() { closeConflict(); cfCtx = null; }
+
+// Moving a due day to one that already passed this month, while the old day is
+// still ahead, means the new day starts next month.
+function cfStartsNextMonth(oldDay, newDay) {
+  const t = parseYMD(localToday()).getDate();
+  return newDay < t && oldDay >= t;
+}
+
+function fixDone(suggested) {
+  const ctx = cfCtx;
+  if (!ctx) return;
+  const v = prompt('Which day of the month did they give you?', String(suggested));
+  if (v === null) return;
+  const day = parseInt(v, 10);
+  if (!(day >= 1 && day <= 31)) { toast('Enter a day from 1 to 31.', 'error'); return; }
+  closeConflict();
+  cfCtx = null;
+  if (ctx.mode === 'save') {
+    // Not saved yet: put the new day in the form and save again.
+    const oldDay = parseInt(document.getElementById('rec-day').value, 10) || 1;
+    document.getElementById('rec-day').value = day;
+    saveRecurring({ fromFix: true, oldDay });
+    return;
+  }
+  const i = ctx.change.recIndex;
+  const r = data.recurring[i];
+  if (r.freq === 'Monthly' && cfStartsNextMonth(r.day, day)) r.paidMonth = monthKey(parseYMD(localToday()));
+  r.day = day;
+  updateRow(TABS2.recurring, i, recurringRow(r));
+  renderAll();
+  const still = cfHomeProblem();
+  toast(still ? 'Saved. Still short somewhere, see the banner.' : 'Saved. That fixed it.', still ? 'error' : 'success');
+}
+
+/* ---- Home cards, line and banner ---- */
+function cfHomeProblem() {
+  const cushion = cfCushion();
+  const days = projectBalances({ days: 180 });
+  const stretches = cfStretches(days, cushion, null);
+  if (!stretches.length) return null;
+  const first = stretches[0];
+  const cause = cfCauseAt(days, first.startIdx);
+  const change = { kind: 'recurring', noBase: true };
+  if (cause && cause.source === 'bill') {
+    change.after = { recurring: data.recurring };
+    change.recIndex = cause.recIndex;
+    change.excludeBefore = ['rec:' + cause.recIndex];
+  }
+  const res = cfAnalyze(change);
+  if (!res) return null;
+  return { res, change };
+}
+
+function renderCashCards() {
+  const cushion = cfCushion();
+  const extra = ui.whatIf ? [{ date: localToday(), label: 'What if', amount: -ui.whatIf, source: 'whatif', account: ui.cfAccount || '' }] : [];
+  const home = projectBalances({ days: cfWindowDays(), extraItems: extra });
+  const s = cfSummary(home, cushion);
+  const cards = (sm, acctLabel) => `
+    <div class="card">
+      <div class="card-label">In your account</div>
+      <div class="card-value">${fmt(sm.start)}</div>
+      <div class="card-sub">${acctLabel}</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Safe to spend</div>
+      <div class="card-value ${sm.safe > 0 ? 'green' : 'red'}">${fmt(sm.safe)}</div>
+      <div class="card-sub">Next ${cfWindowDays()} days${cushion ? ', keeping ' + money(cushion) + ' aside' : ''}</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Lowest point</div>
+      <div class="card-value ${sm.low < 0 ? 'red' : (sm.low < cushion ? 'warn' : '')}">${fmt(sm.low)}</div>
+      <div class="card-sub">${shortDate(sm.lowDate)}${sm.cause ? ', after ' + esc(sm.cause) : ''}</div>
+    </div>`;
+  const counted = data.accounts.filter(a => a.countInCashFlow !== false).length;
+  const cashNote = earnsTips() && countCashOnHand() && cashOnHand() ? ' plus cash on hand' : '';
+  document.getElementById('home-cf-cards').innerHTML = cards(s, counted + ' account' + (counted === 1 ? '' : 's') + cashNote);
+
+  const line = document.getElementById('home-cf-line');
+  if (s.low < 0) {
+    line.innerHTML = `<span style="color:var(--danger);">Heads up: you'll be <b>${money(-s.low)} short on ${shortDate(s.lowDate)}</b>${s.cause ? ' when ' + esc(s.cause) + ' comes out' : ''}. Don't spend extra until then.</span>`;
+  } else {
+    line.innerHTML = `You have <b>${fmt(s.start)}</b> today. <b>${fmt(s.safe)}</b> is safe to spend.`;
+  }
+
+  const banner = document.getElementById('home-cf-banner');
+  let prob = null;
+  try { prob = cfHomeProblem(); } catch (e) { console.error(e); }
+  ui.cfHome = prob;
+  if (!prob) { banner.innerHTML = ''; return; }
+  banner.innerHTML = `<div class="cf-banner ${prob.res.type === 'timing' ? 'timing' : ''}">
+    <div>${cfMessage(prob.res, 'You will be')}</div>
+    <button class="btn btn-secondary btn-sm" onclick="openHomeProblem()">${prob.res.type === 'timing' && prob.change.recIndex !== undefined ? 'How to fix it' : 'See details'}</button>
+  </div>`;
+}
+
+function openHomeProblem() {
+  const prob = ui.cfHome;
+  if (!prob) return;
+  cfCtx = { change: prob.change, res: prob.res, mode: 'view', commit: () => {} };
+  showConflict();
+}
+
+/* ---- Cash Flow screen ---- */
+let cfChart = null;
+
+function setWhatIf(v) {
+  const n = Math.max(0, Math.min(100000, round2(parseFloat(v) || 0)));
+  ui.whatIf = n;
+  const r = document.getElementById('cf-whatif'), box = document.getElementById('cf-whatif-num');
+  if (document.activeElement !== r) r.value = Math.min(500, n);
+  if (document.activeElement !== box) box.value = n;
+  renderCashFlow();
+  renderCashCards();
+}
+
+function cfEventText(e) { return esc(e.label) + ' ' + (e.amount > 0 ? '+' : '-') + fmt(Math.abs(e.amount)); }
+
+function renderCashFlow() {
+  if (!ui.cfWindow) ui.cfWindow = cfWindowDays();
+  const winSel = document.getElementById('cf-window');
+  winSel.value = String(ui.cfWindow);
+  const acctSel = document.getElementById('cf-account');
+  if (ui.cfAccount && !accountExists(ui.cfAccount)) ui.cfAccount = '';
+  acctSel.innerHTML = '<option value="">All accounts</option>' + data.accounts.map(a => `<option value="${esc(a.name)}" ${a.name === ui.cfAccount ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+
+  const cushion = cfCushion();
+  const acct = ui.cfAccount || '';
+  const extra = ui.whatIf ? [{ date: localToday(), label: 'What if', amount: -ui.whatIf, source: 'whatif', account: acct }] : [];
+  const days = projectBalances({ days: ui.cfWindow, account: acct, extraItems: extra });
+  const s = cfSummary(days, cushion);
+
+  document.getElementById('cf-cards').innerHTML = `
+    <div class="card"><div class="card-label">In your account</div><div class="card-value">${fmt(s.start)}</div><div class="card-sub">${acct ? esc(acct) : 'All counted accounts'}</div></div>
+    <div class="card"><div class="card-label">Safe to spend</div><div class="card-value ${s.safe > 0 ? 'green' : 'red'}">${fmt(s.safe)}</div><div class="card-sub">Next ${ui.cfWindow} days</div></div>
+    <div class="card"><div class="card-label">Lowest point</div><div class="card-value ${s.low < 0 ? 'red' : ''}">${fmt(s.low)}</div><div class="card-sub">${shortDate(s.lowDate)}${s.cause ? ', after ' + esc(s.cause) : ''}</div></div>`;
+
+  const msg = document.getElementById('cf-whatif-msg');
+  if (!ui.whatIf) {
+    msg.className = 'cf-msg ' + (s.low < 0 ? 'bad' : 'ok');
+    msg.textContent = 'Move the slider to see what spending today would do.';
+  } else if (s.low >= 0) {
+    msg.className = 'cf-msg ok';
+    msg.innerHTML = `Spending <b>${money(ui.whatIf)}</b> today still keeps you above zero for the next ${ui.cfWindow} days.`;
+  } else {
+    msg.className = 'cf-msg bad';
+    msg.innerHTML = `Spending <b>${money(ui.whatIf)}</b> today puts you at <b>${money(s.low)}</b> on ${shortDate(s.lowDate)}${s.cause ? ', after ' + esc(s.cause) : ''}. Your account looks fine today, but this money is already needed later.`;
+  }
+
+  document.getElementById('cf-days').innerHTML = days.map(d => {
+    const ins = d.events.filter(e => e.amount > 0).map(cfEventText);
+    const outs = d.events.filter(e => e.amount < 0).map(cfEventText);
+    if (d.everyday) outs.push('Everyday spending -' + fmt(d.everyday));
+    const short = d.endBalance < cushion - 0.005;
+    return `<tr class="${short ? 'cf-short' : ''}">
+      <td>${longDate(d.date)}</td>
+      <td style="white-space:normal;color:var(--accent2);">${ins.join('<br>') || '<span style="color:var(--muted);">--</span>'}</td>
+      <td style="white-space:normal;">${outs.join('<br>') || '<span style="color:var(--muted);">--</span>'}</td>
+      <td class="mono" style="${short ? 'color:var(--danger);font-weight:600;' : ''}">${fmt(d.endBalance)}${short ? ' (short)' : ''}</td>
+    </tr>`;
+  }).join('');
+
+  drawCashChart(days, cushion);
+}
+
+function drawCashChart(days, cushion) {
+  const canvas = document.getElementById('cf-chart');
+  const fallback = document.getElementById('cf-chart-fallback');
+  if (typeof Chart === 'undefined') { canvas.style.display = 'none'; fallback.style.display = 'block'; return; }
+  canvas.style.display = ''; fallback.style.display = 'none';
+  if (cfChart) { cfChart.destroy(); cfChart = null; }
+  const danger = cssVar('--danger'), muted = cssVar('--muted'), accent = cssVar('--accent'), warn = cssVar('--warn');
+  const below = c => c.p0.parsed.y < 0 || c.p1.parsed.y < 0;
+  const datasets = [
+    { label: 'Balance', data: days.map(d => d.endBalance), borderColor: accent, borderWidth: 2, tension: 0,
+      pointRadius: days.map(d => d.events.length ? 4 : 0), pointHoverRadius: days.map(d => d.events.length ? 6 : 4), pointHitRadius: 8,
+      pointBackgroundColor: days.map(d => d.endBalance < 0 ? danger : accent),
+      segment: { borderColor: c => below(c) ? danger : undefined, borderDash: c => below(c) ? [6, 4] : undefined } },
+    { label: 'Zero', data: days.map(() => 0), borderColor: muted, borderDash: [4, 4], borderWidth: 1, pointRadius: 0, pointHitRadius: 0 }
+  ];
+  if (cushion > 0) datasets.push({ label: 'Cushion', data: days.map(() => cushion), borderColor: hexToRgba(warn.startsWith('#') ? warn : '#f7a84f', 0.45), borderWidth: 1, pointRadius: 0, pointHitRadius: 0 });
+  cfChart = new Chart(canvas, {
+    type: 'line',
+    data: { labels: days.map(d => shortDate(d.date)), datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          filter: item => item.datasetIndex === 0,
+          callbacks: {
+            title: items => longDate(days[items[0].dataIndex].date),
+            label: ctx => {
+              const d = days[ctx.dataIndex];
+              const lines = d.events.map(e => `${e.label}: ${e.amount > 0 ? '+' : '-'}${fmt(Math.abs(e.amount))}`);
+              if (d.everyday) lines.push(`Everyday spending: -${fmt(d.everyday)}`);
+              lines.push(`End of day: ${fmt(d.endBalance)}`);
+              return lines;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: muted, maxTicksLimit: 8 }, grid: { display: false } },
+        y: { ticks: { color: muted, callback: v => money(v) }, grid: { color: cssVar('--border') } }
+      }
+    }
+  });
+}
+
+/* ---- Settings ---- */
+function renderCashFlowSettings() {
+  const c = document.getElementById('pref-cushion');
+  if (document.activeElement !== c) c.value = cfCushion() || '';
+  document.getElementById('pref-cfwindow').value = String(cfWindowDays());
+  document.getElementById('pref-cf-accounts').innerHTML = data.accounts.length ? data.accounts.map((a, i) => `
+    <div class="toggle-row">
+      <div>${esc(a.name)} <span style="color:var(--muted);font-size:12px;">${fmt(a.balance)}</span></div>
+      <input type="checkbox" ${a.countInCashFlow !== false ? 'checked' : ''} onchange="setAccountCount(${i}, this.checked)" />
+    </div>`).join('') : '<div class="toggle-sub">No accounts yet.</div>';
+}
+function setCushion(v) {
+  setMeta('Cushion', String(Math.max(0, round2(parseFloat(v) || 0))));
+  renderCashCards();
+}
+function setCfWindow(v) {
+  setMeta('CashFlowWindow', String([30, 60, 90].includes(+v) ? +v : 30));
+  ui.cfWindow = cfWindowDays();
+  renderCashCards();
+}
+function setAccountCount(i, on) {
+  const a = data.accounts[i];
+  a.countInCashFlow = !!on;
+  updateRow(TABS2.accounts, i, [a.name, a.balance, a.color, on ? 'TRUE' : 'FALSE']);
+  renderCashCards();
+}
+
 
 /* CLOSE MENUS ON OUTSIDE CLICK */
 document.addEventListener('click', function(e) {

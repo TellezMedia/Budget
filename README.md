@@ -4,10 +4,12 @@ A personal budgeting app in a single HTML file. Each person signs in with Google
 
 - **App:** `index.html`, hosted on GitHub Pages at https://budget.tellez.me (also https://tellezmedia.github.io/Budget)
 - **Bank sync Worker:** `worker/index.js` (`budget-plaid-worker`), Cloudflare Workers + KV
-- **Current version:** app v3.6.0-beta, Worker v0.3.0
+- **Current version:** app v3.7.0-beta, Worker v0.3.0
 
 ## What it does
 
+- **Safe to spend:** three cards at the top of Budget (In your account, Safe to spend, Lowest point) built from a day-by-day look at your balance over the next 30, 60, or 90 days.
+- **Cash Flow:** a chart and day list of your balance at the end of each day, a "What if I spend this today?" slider, and a check before saving anything that would leave you short, with a fix-it card for bills due just before payday.
 - **Budget:** account balances, income, recurring charges, category cards, savings goals, and monthly history. Each person picks one of two styles:
   - **Plan vs. actual:** compares spending against a monthly plan for each category.
   - **Zero-based:** gives every dollar of this month's income a job until "Left to assign" reaches $0.
@@ -34,7 +36,14 @@ The page itself holds no secrets. Every Worker call sends the user's Google acce
 
 ### Sheet tabs
 
-Existing tabs keep their columns in the same order. v3.6.0 adds `Source` at the end of Register, plus these tabs (created automatically on next sign-in):
+Existing tabs keep their columns in the same order. New columns only go at the end, and existing tabs pick them up on next sign-in:
+
+- v3.6.0: `Source` at the end of Register.
+- v3.7.0: `CountInCashFlow` on Accounts; `Phone`, `AcctLast4`, `NameOnAccount` on Recurring; `Day1`, `Day2` on DirectDeposits.
+
+`AcctLast4` holds exactly 4 digits. The app never stores full account numbers, passwords, PINs, SSNs, or security answers.
+
+v3.6.0 added these tabs (created automatically on next sign-in):
 
 | Tab | Columns |
 |---|---|
@@ -47,7 +56,27 @@ Existing tabs keep their columns in the same order. v3.6.0 adds `Source` at the 
 | MerchantRules | Merchant, Category |
 | PlaidMap | PlaidAccountId, AppAccount |
 
-Meta keys: SetupDate, FirstName, SetupProgress, SchoolName, EarnsTips, TipEmployer, DefaultTipOut, CountCashOnHand, BudgetStyle, PlaidMode.
+Meta keys: SetupDate, FirstName, SetupProgress, SchoolName, EarnsTips, TipEmployer, DefaultTipOut, CountCashOnHand, BudgetStyle, PlaidMode, Cushion, CashFlowWindow.
+
+## Due-date help links
+
+The fix-it card can link a bill to the company's own help page about changing a due date. The list (`DUE_DATE_HELP` in `index.html`) only holds pages that were opened and confirmed on the company's own site, and never phone numbers. None could be opened during the v3.7.0 build, so it is empty and every bill shows "Find the number on your bill or in the company's app."
+
+Candidates found by search but not opened. Check each one in a browser before adding it:
+
+| Company | Page |
+|---|---|
+| Verizon | verizon.com/support/pay-bill-faqs/ |
+| Chase | chase.com/personal/credit-cards/education/basics/how-to-change-your-credit-card-payment-due-date |
+| American Express | americanexpress.com/us/customer-service/faq.change-payment-due-date.html |
+| Credit One | creditonebank.com/faqs/settings/change-payment-due-date |
+| Discover | discover.com/account-management-tips/ |
+| Capital One | capitalone.com/help-center/credit-cards/payments-credit-card-support/ |
+| Duke Energy | duke-energy.com/home/billing/pick-your-due-date |
+| AES Indiana | aesindiana.com/custom-due-date |
+| Citizens Energy | info.citizensenergygroup.com/payment-faqs |
+
+No clear page turned up for AT&T, Citi, or T-Mobile. To add one, put an entry like `{ match: /verizon/i, name: 'Verizon', url: 'https://www.verizon.com/...' }` in the list.
 
 ## Plaid limits
 
@@ -59,7 +88,19 @@ The app is on Plaid's free Trial plan in Production:
 
 ## Deploy
 
-### 1. Worker
+### v3.7.0-beta
+
+App only. Nothing changes in Cloudflare, Plaid, or Google Cloud.
+
+1. Test the `v3.7.0-beta` branch with the v3.7.0 checklist below.
+2. After approval, merge `v3.7.0-beta` into `main`. GitHub Pages republishes https://budget.tellez.me within a minute or two.
+3. Sign in once. The new Sheet columns are added automatically.
+
+The Cash Flow chart loads Chart.js from cdnjs. If that is blocked, the tab still shows the cards, slider, and day list, with a note in place of the chart.
+
+### First-time setup (v3.6.0, already done)
+
+#### 1. Worker
 
 Either:
 
@@ -72,7 +113,7 @@ wrangler deploy
 
 `keep_vars = true` in `wrangler.toml` keeps the variables set in the dashboard.
 
-### 2. Worker variable
+#### 2. Worker variable
 
 Cloudflare > budget-plaid-worker > Settings > Variables and Secrets > Add:
 
@@ -82,7 +123,7 @@ Cloudflare > budget-plaid-worker > Settings > Variables and Secrets > Add:
 
 These should already exist and stay as they are: `PLAID_CLIENT_ID` (secret), `PLAID_SECRET` (secret), `PLAID_ENV` = `production`, the `PLAID_ITEMS` KV binding, and the cron trigger `0 8 * * *`.
 
-### 3. Google Cloud Console
+#### 3. Google Cloud Console
 
 APIs & Services for OAuth client `803010094338-5deiv8s131d8m5qjr12pqt6kcod01msp`:
 
@@ -90,22 +131,37 @@ APIs & Services for OAuth client `803010094338-5deiv8s131d8m5qjr12pqt6kcod01msp`
 2. Under Data Access (scopes), confirm `.../auth/userinfo.email` is listed. Add it if not.
 3. Under Clients > the web client > Authorized JavaScript origins, confirm both `https://budget.tellez.me` and `https://tellezmedia.github.io` are there.
 
-### 4. App to the sandbox
+#### 4. Custom domain
 
-Copy `index.html` into the Budget-Sandbox repo, push, and test at https://tellezmedia.github.io/Budget-Sandbox with the checklist below. The sandbox is served from `tellezmedia.github.io`, an origin the Worker already allows.
+- GoDaddy DNS: a CNAME record named `budget` pointing to `tellezmedia.github.io`.
+- GitHub > Budget > Settings > Pages: custom domain `budget.tellez.me` (the repo's `CNAME` file already has it), then check Enforce HTTPS once the certificate is ready.
 
-### 5. App to live (after approval)
+#### 5. Cleanup
 
-1. Merge the `v3.6.0-beta` branch into `main` in the Budget repo.
-2. Custom domain:
-   - GoDaddy DNS: a CNAME record named `budget` pointing to `tellezmedia.github.io`.
-   - GitHub > Budget > Settings > Pages: custom domain `budget.tellez.me` (the repo's `CNAME` file already has it), then check Enforce HTTPS once the certificate is ready.
-
-### 6. Cleanup after deploy and test
-
-Cloudflare > budget-plaid-worker > Settings > Variables and Secrets: delete `WORKER_API_KEY` and the stray `PLAID_EN`. v0.3.0 uses neither.
+Cloudflare > budget-plaid-worker > Settings > Variables and Secrets: delete `WORKER_API_KEY` and the stray `PLAID_EN` if they are still there. v0.3.0 uses neither.
 
 ## Test checklist
+
+### v3.7.0 (Cash Flow)
+
+1. Biweekly paydays land on the right dates across month boundaries; weekend paydays move to Friday.
+2. Twice a month uses Day1 and Day2.
+3. A bill due on the 31st falls on Feb 28 (or 29).
+4. Paid recurring charges and matched Register entries do not double count.
+5. An unpaid past-due bill shows as due today.
+6. Safe to spend equals lowest point minus cushion, floor $0.
+7. The slider updates the cards, chart, and message live and never saves.
+8. Tapping a chart day on a phone shows that day's breakdown.
+9. A one-time expense that dips once shows the one-time message with the right dates.
+10. A recurring bill due 2 days before payday each month shows a timing problem, and the fix-it card suggests days that really clear it.
+11. A recurring bill larger than the monthly surplus shows a money problem with the right monthly gap.
+12. Lowering a paycheck triggers the check.
+13. Save anyway leaves a home banner that clears once fixed.
+14. AcctLast4 rejects anything but 4 digits.
+15. Help links open only confirmed official pages; unknown companies show the fallback text.
+16. Works for a user with no Plaid connection and no tips.
+
+### v3.6.0
 
 1. Tony signs in: migration runs, PNC and Chime appear without relinking, the slot counter shows 2 of 10.
 2. Sync now pulls transactions into Tony's queue only.

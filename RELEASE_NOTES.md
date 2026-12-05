@@ -1,5 +1,109 @@
 # Budget app, release notes
 
+## v3.7.0-beta, cash flow and safe to spend
+
+App only. No Worker changes; budget-plaid-worker stays at v0.3.0.
+
+The idea behind this release: the money in your account today is not all yours
+to spend, because some of it is already needed later. A budget can balance for
+the month and still leave you short on a specific day. This release shows you
+which day, and by how much.
+
+### Three new cards at the top of Budget
+
+- **In your account:** your counted accounts, plus cash on hand from tips if that
+  setting is on.
+- **Safe to spend:** your lowest balance over the next 30 days (or 60 or 90),
+  minus the cushion you set. Never below $0.
+- **Lowest point:** that lowest balance, with the date and the bill behind it
+  ("Jan 4, after car insurance").
+
+One plain sentence sits under the cards. When a problem shows up in the next
+180 days, a banner appears under it until it's fixed.
+
+### New Cash Flow tab
+
+Between Budget and Bill Tracking:
+
+- **Chart** of your balance at the end of each day. A dashed line marks $0, and
+  a faint one marks your cushion. Below $0 the line turns red and dashed. Dots
+  mark paydays, bills, and payouts. Hover (or tap on a phone) to see what
+  happens that day.
+- **Window and account:** 30, 60, or 90 days, and all accounts or one account.
+- **"What if I spend this today?"** A slider ($0 to $500) and a number box. The
+  chart, cards, and a short message update as you move it. It never saves.
+- **Day list:** what comes in, what goes out, and the end-of-day balance. Short
+  days are marked with a warning icon and red text.
+
+### What goes into the numbers
+
+- Paydays from Direct Deposits: weekly, every two weeks, monthly, and a new
+  "Twice a month" with two pay days you choose (1st and 15th if left blank).
+  A payday on a weekend moves to the Friday before.
+- School payouts you're still waiting on, on their expected date.
+- Recurring charges by frequency. A charge due on the 31st lands on the last day
+  of shorter months. Annual charges have no month in the app, so they are left
+  out.
+- Debt minimums on their due day, unless you already scheduled a payment for
+  that debt that month. Scheduled payments on their date.
+- Everyday spending: categories with a planned amount that no recurring charge
+  uses, spread evenly across each day.
+- Anything already in your Register (amount within 10%, within 3 days, similar
+  name) or marked paid is not counted twice. A bill whose date passed with no
+  match shows as due today, "(not paid yet)".
+- Logged tips count through cash on hand. Future tips are never guessed.
+
+### Heads up before you save
+
+Adding or changing a recurring charge, adding an expense dated today or later,
+scheduling a debt payment, or lowering or deleting a paycheck now checks the
+next 90 days (one-time items) or 180 days (everything else). If it leaves you
+short where you weren't before, a popup explains which kind of problem it is,
+with a before-and-after chart:
+
+- **Short for a bit:** how much, and the dates. Suggests the first date it fits.
+- **Due before payday:** short around the same days every month. Shows a fix-it
+  card.
+- **Income doesn't cover it:** how far behind you'd be each month, and roughly
+  how much you'd need to cut.
+
+Change date, Save anyway, or Cancel. If you save anyway, the warning stays on the
+home banner until the numbers no longer show the problem.
+
+### Fix-it card
+
+For a bill that's due just before payday:
+
+- The two best due days to ask for, tested against the next 180 days, picking
+  days just after a payday first.
+- Your saved phone number for that company as a tap-to-call link.
+- A short script to read, with a Copy button, and two tips.
+- **Done, it's changed** asks which day you got and updates the bill.
+
+Bill Tracking has a new "Contact info (optional)" section: phone, the last 4
+digits of the account (exactly 4 digits, never the full number), and the name
+on the account. There are no fields for passwords, PINs, SSNs, or security
+answers.
+
+The built-in list of company help pages is empty in this release. None of the
+candidate pages could be opened and confirmed during the build, so every bill
+shows "Find the number on your bill or in the company's app." See the README for
+the candidates to check.
+
+### Settings
+
+A new "Safe to spend" section: cushion (default $0), window (30, 60, or 90
+days), and a switch per account for whether it counts (default on).
+
+### Sheet changes
+
+Columns added at the end only. Existing tabs pick them up on next sign-in.
+
+- Accounts: `CountInCashFlow`
+- Recurring: `Phone`, `AcctLast4`, `NameOnAccount`
+- DirectDeposits: `Day1`, `Day2`
+- Meta keys: `Cushion`, `CashFlowWindow`
+
 ## v3.6.0-beta, bank sync, guided setup, tips, school aid, zero-based budgets
 
 Ships with budget-plaid-worker v0.3.0. The two go out together: v3.6.0 needs
